@@ -37,5 +37,16 @@
     "ble_error": {
       "message": "{name} : erreur Bluetooth ({error})."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "La durée de descente règle jusqu'où le bras descend : 800 ms font environ 90 degrés (appui léger du KVM), 1000 ms environ 120 degrés (appui fort). Commencez bas et montez jusqu'à ce qu'il atteigne votre bouton.",
+        "data": {
+          "push_time": "Durée de descente",
+          "hold_time": "Durée d'appui"
+        }
+      }
+    }
   }
 }

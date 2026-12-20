@@ -37,5 +37,16 @@
     "ble_error": {
       "message": "{name}: Bluetooth error ({error})."
     }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "Push time sets how far the arm turns: 800 ms is about 90 degrees (the KVM's light press), 1000 ms about 120 degrees (its firm press). Start low and go up until it reaches your button.",
+        "data": {
+          "push_time": "Push time",
+          "hold_time": "Hold time"
+        }
+      }
+    }
   }
 }

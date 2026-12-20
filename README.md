@@ -6,7 +6,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 
 ## What you get
 
-- a Press button (one push at about 70 degrees, see Angle below)
+- a Press button, with push time and hold time in the integration options (see Angle below)
 - a battery sensor, read every 12 hours and after each press (if the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile)
 
 ## Install
@@ -25,7 +25,9 @@ A second press while the first one is still connecting is ignored, so a double t
 
 There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them.
 
-My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 633 ms and 647 ms didn't reach the button, 667 ms (roughly 70 degrees if the motor turns at a constant speed) did. That's what the integration sends on every press, with hold 500 ms and pull = push + 3 ms like the KVM does. If your button needs something else, change `CMD_PRESS` in `__init__.py`.
+My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 633 ms and 647 ms didn't reach the button, 667 ms (roughly 70 degrees if the motor turns at a constant speed) did.
+
+Both times are in the integration options (Settings > Devices & services > GL.iNet Fingerbot > Configure). The defaults are the KVM's light press, push 800 ms and hold 500 ms, and push stops at 1000 ms, the most the KVM uses. Pull is always push + 3 ms like the KVM does. Every press sends these values, so they don't depend on what the Fingerbot kept.
 
 ## Security
 

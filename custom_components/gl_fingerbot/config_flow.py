@@ -8,10 +8,27 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+)
 
-from . import DOMAIN
+from . import (
+    CONF_HOLD_TIME,
+    CONF_PUSH_TIME,
+    DEFAULT_HOLD_TIME,
+    DEFAULT_PUSH_TIME,
+    DOMAIN,
+)
 
 LOCAL_NAME = "FGB-01"
 
@@ -21,6 +38,11 @@ class FingerbotConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
     _address: str
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return FingerbotOptionsFlow()
 
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
@@ -67,4 +89,40 @@ class FingerbotConfigFlow(ConfigFlow, domain=DOMAIN):
             data_schema=vol.Schema({vol.Required(CONF_NAME, default="Fingerbot"): str}),
             description_placeholders={"address": self._address},
             errors=errors,
+        )
+
+
+def _ms(low: int, high: int) -> NumberSelector:
+    return NumberSelector(
+        NumberSelectorConfig(
+            min=low, max=high, step=1, unit_of_measurement="ms", mode=NumberSelectorMode.BOX
+        )
+    )
+
+
+class FingerbotOptionsFlow(OptionsFlow):
+    """Push time (angle) and hold time, read on every press: no reload needed."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={key: int(value) for key, value in user_input.items()}
+            )
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_PUSH_TIME,
+                        default=options.get(CONF_PUSH_TIME, DEFAULT_PUSH_TIME),
+                    ): _ms(300, 1000),
+                    vol.Required(
+                        CONF_HOLD_TIME,
+                        default=options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME),
+                    ): _ms(100, 10000),
+                }
+            ),
         )
