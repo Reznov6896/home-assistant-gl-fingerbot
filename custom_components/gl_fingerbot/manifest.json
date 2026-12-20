@@ -1,0 +1,14 @@
+{
+  "domain": "gl_fingerbot",
+  "name": "GL.iNet Fingerbot",
+  "bluetooth": [{ "local_name": "FGB-01" }],
+  "codeowners": [],
+  "config_flow": true,
+  "dependencies": ["bluetooth_adapters"],
+  "documentation": "https://docs.gl-inet.com/kvm/en/user_guide/gl-fgb-01/",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "loggers": ["bleak_retry_connector"],
+  "requirements": [],
+  "version": "0.1.0"
+}

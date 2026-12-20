@@ -1,0 +1,22 @@
+{
+  "config": {
+    "flow_title": "Fingerbot {address}",
+    "step": {
+      "user": {
+        "description": "Pick the Fingerbot to add.",
+        "data": { "address": "Fingerbot" }
+      },
+      "name": {
+        "description": "Fingerbot {address}: give it a name (a colour label works well).",
+        "data": { "name": "Name" }
+      }
+    },
+    "abort": {
+      "already_configured": "This Fingerbot is already set up.",
+      "no_devices_found": "No Fingerbot in Bluetooth range. Unplug its GL.iNet USB receiver from the KVM: while the KVM holds the connection, the Fingerbot stops advertising."
+    }
+  },
+  "entity": {
+    "button": { "press": { "name": "Press" } }
+  }
+}
