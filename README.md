@@ -11,13 +11,17 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 
 ## Install
 
-Copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/` and restart. The Fingerbot should show up as discovered, give it a name and that's it. You need the Bluetooth integration working.
+Copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/` and restart. The Fingerbot should show up as discovered (or go to Settings > Devices & services > Add integration > GL.iNet Fingerbot), give it a name and that's it. You need the Bluetooth integration working.
 
 Unplug the GL.iNet USB receiver from the KVM first. When the KVM is connected to the Fingerbot, the Fingerbot stops advertising and Home Assistant can't see it.
 
 ## Delay
 
-Pressing takes about 5 to 15 seconds. The Fingerbot only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. I'm fine with that for a door intercom, so the integration connects on demand and doesn't keep the link open.
+A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. I'm fine with that for a door intercom, so the integration connects on demand and doesn't keep the link open.
+
+## Security
+
+The Fingerbot has no authentication. Anything in Bluetooth range can connect to it and make it press, a phone with a BLE app is enough. That's how the device is built, with or without the KVM. Keep it in mind before putting it on a door.
 
 ## Protocol
 
@@ -37,4 +41,4 @@ Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms,
 
 I found this by reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`) and then testing from my NAS with bleak. Tested on one Fingerbot, Home Assistant 2026.12.2, TP-Link UB500 adapter.
 
-I made this with Claude's help and tested it on my own setup.
+Written with the help of [Claude Code](https://claude.com/claude-code).

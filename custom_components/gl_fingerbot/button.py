@@ -28,5 +28,5 @@ class FingerbotButton(ButtonEntity):
         self._attr_device_info = bot.device_info
 
     async def async_press(self) -> None:
-        """Press once (takes up to ~15 s: the bot only listens every ~10 s)."""
+        """Press once (takes up to ~15 s: the bot only listens every ~10.7 s)."""
         await self._bot.async_press()

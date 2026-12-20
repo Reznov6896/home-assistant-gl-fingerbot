@@ -4,11 +4,15 @@
     "step": {
       "user": {
         "description": "Pick the Fingerbot to add.",
-        "data": { "address": "Fingerbot" }
+        "data": {
+          "address": "Fingerbot"
+        }
       },
       "name": {
         "description": "Fingerbot {address}: give it a name (a colour label works well).",
-        "data": { "name": "Name" }
+        "data": {
+          "name": "Name"
+        }
       }
     },
     "abort": {
@@ -17,6 +21,18 @@
     }
   },
   "entity": {
-    "button": { "press": { "name": "Press" } }
+    "button": {
+      "press": {
+        "name": "Press"
+      }
+    }
+  },
+  "exceptions": {
+    "out_of_range": {
+      "message": "{name} is not in Bluetooth range."
+    },
+    "ble_error": {
+      "message": "{name}: Bluetooth error ({error})."
+    }
   }
 }

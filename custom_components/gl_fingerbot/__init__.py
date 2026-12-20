@@ -4,6 +4,7 @@ import asyncio
 from datetime import timedelta
 import logging
 
+from bleak.backends.device import BLEDevice
 from bleak_retry_connector import (
     BLEAK_RETRY_EXCEPTIONS,
     BleakClientWithServiceCache,
@@ -35,7 +36,7 @@ type FingerbotConfigEntry = ConfigEntry[Fingerbot]
 
 
 class Fingerbot(DataUpdateCoordinator[int]):
-    """Battery level; connects on demand (the bot advertises every ~10 s)."""
+    """Battery level; connects on demand (the bot advertises every ~10.7 s)."""
 
     def __init__(self, hass: HomeAssistant, entry: FingerbotConfigEntry) -> None:
         super().__init__(
@@ -47,14 +48,27 @@ class Fingerbot(DataUpdateCoordinator[int]):
         )
         self.address: str = entry.data[CONF_ADDRESS]
         self._lock = asyncio.Lock()
-        info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
-        version = info and info.manufacturer_data.get(MANUFACTURER_ID)
         self.device_info = DeviceInfo(
             connections={(CONNECTION_BLUETOOTH, self.address)},
             name=entry.title,
             manufacturer="GL.iNet",
             model="Fingerbot FGB-01",
-            sw_version=".".join(map(str, version[:3])) if version else None,
+        )
+        info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
+        if info and (version := info.manufacturer_data.get(MANUFACTURER_ID)):
+            # Only when known: None would wipe the version kept in the registry.
+            self.device_info["sw_version"] = ".".join(map(str, version[:3]))
+
+    def _error(self, key: str, err: Exception | None = None) -> HomeAssistantError:
+        return HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=key,
+            translation_placeholders={"name": self.name, "error": str(err)},
+        )
+
+    def _ble_device(self) -> BLEDevice | None:
+        return bluetooth.async_ble_device_from_address(
+            self.hass, self.address, connectable=True
         )
 
     async def _exchange(self, command: bytes | None) -> int | None:
@@ -64,23 +78,24 @@ class Fingerbot(DataUpdateCoordinator[int]):
         disconnect must not report a press that did happen (double press).
         """
         async with self._lock:
-            device = bluetooth.async_ble_device_from_address(
-                self.hass, self.address, connectable=True
-            )
-            if device is None:
-                raise HomeAssistantError(f"{self.name}: not in Bluetooth range")
+            if (device := self._ble_device()) is None:
+                raise self._error("out_of_range")
             try:
                 client = await establish_connection(
-                    BleakClientWithServiceCache, device, self.name, max_attempts=3
+                    BleakClientWithServiceCache,
+                    device,
+                    self.name,
+                    max_attempts=3,
+                    ble_device_callback=lambda: self._ble_device() or device,
                 )
             except BLEAK_RETRY_EXCEPTIONS as err:
-                raise HomeAssistantError(f"{self.name}: {err}") from err
+                raise self._error("ble_error", err) from err
             try:
                 if command:
                     await client.write_gatt_char(CHAR_UUID, command, response=True)
             except BLEAK_RETRY_EXCEPTIONS as err:
                 await self._disconnect(client)
-                raise HomeAssistantError(f"{self.name}: {err}") from err
+                raise self._error("ble_error", err) from err
             try:
                 raw = await client.read_gatt_char(CHAR_UUID)
             except BLEAK_RETRY_EXCEPTIONS as err:
