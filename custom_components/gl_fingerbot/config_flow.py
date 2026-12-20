@@ -55,12 +55,16 @@ class FingerbotConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_name(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
         if user_input is not None:
-            return self.async_create_entry(
-                title=user_input[CONF_NAME], data={CONF_ADDRESS: self._address}
-            )
+            if name := user_input[CONF_NAME].strip():
+                return self.async_create_entry(
+                    title=name, data={CONF_ADDRESS: self._address}
+                )
+            errors[CONF_NAME] = "empty_name"
         return self.async_show_form(
             step_id="name",
             data_schema=vol.Schema({vol.Required(CONF_NAME, default="Fingerbot"): str}),
             description_placeholders={"address": self._address},
+            errors=errors,
         )

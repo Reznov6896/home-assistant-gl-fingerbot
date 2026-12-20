@@ -18,6 +18,9 @@
     "abort": {
       "already_configured": "Ce Fingerbot est déjà configuré.",
       "no_devices_found": "Aucun Fingerbot à portée Bluetooth. Débranchez sa clé USB GL.iNet du KVM : tant que le KVM garde la liaison, le Fingerbot ne s'annonce plus."
+    },
+    "error": {
+      "empty_name": "Donnez-lui un nom."
     }
   },
   "entity": {

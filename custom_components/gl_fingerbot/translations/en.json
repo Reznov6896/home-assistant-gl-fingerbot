@@ -18,6 +18,9 @@
     "abort": {
       "already_configured": "This Fingerbot is already set up.",
       "no_devices_found": "No Fingerbot in Bluetooth range. Unplug its GL.iNet USB receiver from the KVM: while the KVM holds the connection, the Fingerbot stops advertising."
+    },
+    "error": {
+      "empty_name": "Give it a name."
     }
   },
   "entity": {
