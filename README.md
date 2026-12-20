@@ -6,7 +6,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 
 ## What you get
 
-- a Press button (one push with the durations stored in the Fingerbot)
+- a Press button (one push at about 70 degrees, see Angle below)
 - a battery sensor, read every 12 hours and after each press
 
 ## Install
@@ -19,6 +19,12 @@ Unplug the GL.iNet USB receiver from the KVM first. When the KVM is connected to
 
 A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. I'm fine with that for a door intercom, so the integration connects on demand and doesn't keep the link open.
 
+## Angle
+
+There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them.
+
+My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 633 ms and 647 ms didn't reach the button, 667 ms (roughly 70 degrees if the motor turns at a steady speed) did. That's what the integration sends on every press, with hold 500 ms and pull = push + 3 ms like the KVM does. If your button needs something else, change `CMD_PRESS` in `__init__.py`.
+
 ## Security
 
 The Fingerbot has no authentication. Anything in Bluetooth range can connect to it and make it press, a phone with a BLE app is enough. That's how the device is built, with or without the KVM. Keep it in mind before putting it on a door.
@@ -29,10 +35,10 @@ Everything goes through one characteristic, `63630002-39fe-48d0-b1d8-d18d647d5fa
 
 | Write | Does |
 |---|---|
-| `04` | one press |
+| `04` | one press with the stored durations |
 | `01` / `02` | push and stay / pull back |
 | `00` | stop |
-| `03 00` + push, hold, pull (uint16 LE, ms) | set the durations |
+| `03 00` + push, hold, pull (uint16 LE, ms) | store the durations and press once |
 | `05 00` + count, interval (uint16 LE) | repeat |
 | `06` | stop repeating |
 | `0A` | refresh battery |
