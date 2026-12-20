@@ -3,6 +3,7 @@
 import asyncio
 from datetime import timedelta
 import logging
+import struct
 
 from bleak.backends.device import BLEDevice
 from bleak_retry_connector import (
@@ -26,7 +27,10 @@ DOMAIN = "gl_fingerbot"
 # Vendor service 63630001-…: one characteristic takes commands (write) and gives
 # the state (read: 6 x uint16 LE = battery %, push, hold, pull ms, repeats, interval).
 CHAR_UUID = "63630002-39fe-48d0-b1d8-d18d647d5fa9"
-CMD_PRESS = b"\x04"  # one push/hold/pull cycle with the durations stored in the bot
+# Press = command 0x03 (push, hold, pull in ms, uint16 LE): it stores the durations AND presses, so the angle never
+# depends on what the bot kept (e.g. after a battery change). Push time sets the angle (GL: 800 ms = 90 deg,
+# 1000 ms = 120 deg); 667 ms ~ 70 deg is the lowest that reached this flush intercom button. Pull = push + 3, as GL.
+CMD_PRESS = bytes([0x03, 0x00]) + struct.pack("<3H", 667, 500, 670)
 MANUFACTURER_ID = 0xFFFF  # advertised firmware version, 3 bytes
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
 
