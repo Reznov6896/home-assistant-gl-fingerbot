@@ -48,16 +48,16 @@ class Fingerbot(DataUpdateCoordinator[int]):
         )
         self.address: str = entry.data[CONF_ADDRESS]
         self._lock = asyncio.Lock()
+        info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
+        version = info and info.manufacturer_data.get(MANUFACTURER_ID)
         self.device_info = DeviceInfo(
             connections={(CONNECTION_BLUETOOTH, self.address)},
             name=entry.title,
             manufacturer="GL.iNet",
             model="Fingerbot FGB-01",
-        )
-        info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
-        if info and (version := info.manufacturer_data.get(MANUFACTURER_ID)):
             # Only when known: None would wipe the version kept in the registry.
-            self.device_info["sw_version"] = ".".join(map(str, version[:3]))
+            **({"sw_version": ".".join(map(str, version[:3]))} if version else {}),
+        )
 
     def _error(self, key: str, err: Exception | None = None) -> HomeAssistantError:
         return HomeAssistantError(
