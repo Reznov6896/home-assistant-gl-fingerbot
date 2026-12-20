@@ -9,6 +9,8 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 - a Press button, with push time and hold time in the integration options (see Angle below)
 - a battery sensor, read every 12 hours and after each press (if the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile)
 
+![Device page in Home Assistant (French UI)](images/device.png)
+
 ## Install
 
 Add this repo to HACS as a custom repository (type Integration), or copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/`, then restart. It needs Home Assistant 2026.12 or newer. The Fingerbot should show up as discovered (or go to Settings > Devices & services > Add integration > GL.iNet Fingerbot), give it a name and that's it. You need the Bluetooth integration working.
@@ -28,6 +30,8 @@ There is no force setting. The push time decides how far the arm turns. The KVM 
 My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 633 ms and 647 ms didn't reach the button, 667 ms (roughly 70 degrees if the motor turns at a constant speed) did.
 
 Both times are in the integration options (Settings > Devices & services > GL.iNet Fingerbot > Configure). The defaults are the KVM's light press, push 800 ms and hold 500 ms, and push stops at 1000 ms, the most the KVM uses. Pull is always push + 3 ms like the KVM does. Every press sends these values, so they don't depend on what the Fingerbot kept.
+
+![Options (French UI)](images/options.png)
 
 ## Security
 
