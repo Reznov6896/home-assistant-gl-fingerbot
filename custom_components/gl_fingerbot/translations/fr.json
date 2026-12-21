@@ -27,6 +27,30 @@
     "button": {
       "press": {
         "name": "Appuyer"
+      },
+      "return": {
+        "name": "Ramener le doigt"
+      }
+    },
+    "switch": {
+      "hold": {
+        "name": "Rester appuyé"
+      }
+    },
+    "sensor": {
+      "last_press": {
+        "name": "Dernier appui"
+      },
+      "last_result": {
+        "name": "Résultat du dernier appui",
+        "state": {
+          "ok": "Réussi",
+          "failed": "Échec",
+          "ignored": "Ignoré (un appui était en cours)"
+        }
+      },
+      "signal": {
+        "name": "Signal Bluetooth"
       }
     }
   },
@@ -41,10 +65,12 @@
   "options": {
     "step": {
       "init": {
-        "description": "La durée de descente règle jusqu'où le bras descend : 800 ms font environ 90 degrés (appui léger du KVM), 1000 ms environ 120 degrés (appui fort). Commencez bas et montez jusqu'à ce qu'il atteigne votre bouton.",
+        "description": "L'angle règle jusqu'où le bras descend. L'appui léger du KVM fait environ 90 degrés, l'appui fort environ 120. Commencez bas et montez jusqu'à ce qu'il atteigne votre bouton. Plusieurs appuis s'enchaînent sur la même connexion, avec la pause entre eux.",
         "data": {
-          "push_time": "Durée de descente",
-          "hold_time": "Durée d'appui"
+          "angle": "Angle",
+          "hold_time": "Durée d'appui",
+          "presses": "Nombre d'appuis",
+          "interval": "Pause entre deux appuis"
         }
       }
     }

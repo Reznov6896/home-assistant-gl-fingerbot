@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 import struct
 
@@ -16,31 +16,78 @@ from bleak_retry_connector import (
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_ADDRESS, Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.update_coordinator import (
     DataUpdateCoordinator,
     UpdateFailedUnreachable,
 )
+from homeassistant.util import dt as dt_util
 
 DOMAIN = "gl_fingerbot"
 # Vendor service 63630001-...: one characteristic takes commands (write) and gives
 # the state (read: 6 x uint16 LE = battery %, push, hold, pull ms, repeats, interval).
 CHAR_UUID = "63630002-39fe-48d0-b1d8-d18d647d5fa9"
-# Options. Push time sets the angle (the KVM: 800 ms "Lightly Press" ~ 90 deg, 1000 ms "Firmly Press" ~ 120 deg);
-# the defaults are the KVM's light press. Never above 1000 ms, the most the KVM itself uses.
-CONF_PUSH_TIME = "push_time"
+# Commands, as GL.iNet's own `fingerbot` tool on the KVM sends them.
+CMD_HOLD = b"\x01"  # press and stay down
+CMD_RELEASE = b"\x02"  # finger back up
+CMD_RETURN = b"\x09"  # bring the finger back to its rest position
+
+# Options. The angle is set by the push time: the KVM uses 800 ms for its light press
+# (~90 deg) and 1000 ms for its firm press (~120 deg), i.e. angle = 0.15 * ms - 30.
+CONF_ANGLE = "angle"
 CONF_HOLD_TIME = "hold_time"
-DEFAULT_PUSH_TIME = 800
+CONF_PRESSES = "presses"
+CONF_INTERVAL = "interval"
+CONF_PUSH_TIME = "push_time"  # 0.1.0 stored the push time itself; still read
+DEFAULT_ANGLE = 90
 DEFAULT_HOLD_TIME = 500
+DEFAULT_PRESSES = 1
+DEFAULT_INTERVAL = 1000
+ANGLE_MIN, ANGLE_MAX = 15, 120  # 300 to 1000 ms, never above the KVM's firm press
+
 MANUFACTURER_ID = 0xFFFF  # advertised firmware version, 3 bytes
 GATT_TIMEOUT = 10  # seconds for one write or read, so a stuck link can't hold the lock
-PLATFORMS = [Platform.BUTTON, Platform.SENSOR]
+PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
+
+RESULT_OK = "ok"
+RESULT_FAILED = "failed"
+RESULT_IGNORED = "ignored"
 
 _LOGGER = logging.getLogger(__name__)
 
 type FingerbotConfigEntry = ConfigEntry[Fingerbot]
+
+
+def angle_to_ms(angle: int) -> int:
+    """Push time for an angle: 75 deg -> 700 ms, 90 -> 800, 120 -> 1000."""
+    return round((angle + 30) / 0.15)
+
+
+def ms_to_angle(push_ms: int) -> int:
+    """Angle for a push time (reads options saved by 0.1.0)."""
+    return round(0.15 * push_ms - 30)
+
+
+def options_angle(options: dict) -> int:
+    """Angle from the options, whichever version saved them."""
+    if CONF_ANGLE in options:
+        return int(options[CONF_ANGLE])
+    if CONF_PUSH_TIME in options:
+        return ms_to_angle(int(options[CONF_PUSH_TIME]))
+    return DEFAULT_ANGLE
+
+
+def press_command(options: dict) -> bytes:
+    """0x03 + push, hold, pull (ms, uint16 LE): stores the durations AND presses.
+
+    Sent on every press, so the angle never depends on what the bot kept
+    (e.g. after a battery change). Pull = push + 3 ms, as the KVM does.
+    """
+    push = angle_to_ms(options_angle(options))
+    hold = int(options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME))
+    return bytes([0x03, 0x00]) + struct.pack("<3H", push, hold, push + 3)
 
 
 class Fingerbot(DataUpdateCoordinator[int]):
@@ -57,7 +104,10 @@ class Fingerbot(DataUpdateCoordinator[int]):
         self.address: str = entry.data[CONF_ADDRESS]
         self._lock = asyncio.Lock()
         self._pressing = False
+        self.last_press: datetime | None = None
+        self.last_result: str | None = None
         info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
+        self.rssi: int | None = info.rssi if info else None
         version = info and info.manufacturer_data.get(MANUFACTURER_ID)
         self.device_info = DeviceInfo(
             connections={(CONNECTION_BLUETOOTH, self.address)},
@@ -83,11 +133,20 @@ class Fingerbot(DataUpdateCoordinator[int]):
             self.hass, self.address, connectable=True
         )
 
-    async def _exchange(self, command: bytes | None) -> int | None:
-        """Connect, send the command if any, then read the battery back.
+    @callback
+    def async_advertisement(
+        self, info: bluetooth.BluetoothServiceInfoBleak, _change: bluetooth.BluetoothChange
+    ) -> None:
+        """Keep the signal strength of the last advertisement (~every 10.7 s)."""
+        if info.rssi != self.rssi:
+            self.rssi = info.rssi
+            self.async_update_listeners()
 
-        Once the write is acknowledged, nothing raises any more: a failed read
-        or disconnect must not report a press that did happen (double press).
+    async def _exchange(self, commands: list[bytes], pause: float = 0) -> int | None:
+        """Connect, send the commands (pause seconds apart), then read the battery.
+
+        Once the first write is acknowledged, a failed read or disconnect no longer
+        raises: it must not report a press that did happen (double press).
         A failed write may still have pressed (lost acknowledgement): BLE can't tell.
         """
         async with self._lock:
@@ -104,7 +163,9 @@ class Fingerbot(DataUpdateCoordinator[int]):
             except BLEAK_RETRY_EXCEPTIONS as err:
                 raise self._error("ble_error", err) from err
             try:
-                if command:
+                for index, command in enumerate(commands):
+                    if index:
+                        await asyncio.sleep(pause)
                     try:
                         async with asyncio.timeout(GATT_TIMEOUT):
                             await client.write_gatt_char(CHAR_UUID, command, response=True)
@@ -131,7 +192,7 @@ class Fingerbot(DataUpdateCoordinator[int]):
 
     async def _async_update_data(self) -> int:
         try:
-            battery = await self._exchange(None)
+            battery = await self._exchange([])
         except HomeAssistantError as err:
             _LOGGER.debug("%s: battery read failed: %s", self.name, err)
             battery = None
@@ -140,31 +201,45 @@ class Fingerbot(DataUpdateCoordinator[int]):
             raise UpdateFailedUnreachable("no answer over Bluetooth", retry_after=1800)
         return battery
 
-    def _press_command(self) -> bytes:
-        """0x03 + push, hold, pull (ms, uint16 LE): stores the durations AND presses.
-
-        Sent on every press, so the angle never depends on what the bot kept
-        (e.g. after a battery change). Pull = push + 3 ms, as the KVM does.
-        """
-        options = self.config_entry.options
-        push = int(options.get(CONF_PUSH_TIME, DEFAULT_PUSH_TIME))
-        hold = int(options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME))
-        return bytes([0x03, 0x00]) + struct.pack("<3H", push, hold, push + 3)
+    def _set_result(self, result: str) -> None:
+        self.last_result = result
+        if result == RESULT_OK:
+            self.last_press = dt_util.utcnow()
+        self.async_update_listeners()
 
     async def async_press(self) -> None:
-        """Press once; the reply refreshes the battery for free.
+        """Press (once, or as many times as set in the options, on one connection).
 
-        A second press while one is still connecting is ignored, so a double tap
-        doesn't press twice.
+        A second press while one is still running is ignored, so a double tap
+        doesn't press twice. The reply refreshes the battery for free.
         """
         if self._pressing:
             _LOGGER.debug("%s: already pressing, second press ignored", self.name)
+            self._set_result(RESULT_IGNORED)
             return
+        options = self.config_entry.options
+        command = press_command(options)
+        presses = int(options.get(CONF_PRESSES, DEFAULT_PRESSES))
+        push = angle_to_ms(options_angle(options))
+        hold = int(options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME))
+        interval = int(options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
+        # The next press waits for the whole movement (down, hold, up) plus the pause.
+        pause = (2 * push + 3 + hold + interval) / 1000
         self._pressing = True
         try:
-            battery = await self._exchange(self._press_command())
+            battery = await self._exchange([command] * presses, pause)
+        except HomeAssistantError:
+            self._set_result(RESULT_FAILED)
+            raise
         finally:
             self._pressing = False
+        self._set_result(RESULT_OK)
+        if battery is not None:
+            self.async_set_updated_data(battery)
+
+    async def async_send(self, command: bytes) -> None:
+        """One raw command (hold, release, return)."""
+        battery = await self._exchange([command])
         if battery is not None:
             self.async_set_updated_data(battery)
 
@@ -173,6 +248,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: FingerbotConfigEntry) ->
     """Set up a Fingerbot; the first battery read runs in the background."""
     bot = Fingerbot(hass, entry)
     entry.runtime_data = bot
+    entry.async_on_unload(
+        bluetooth.async_register_callback(
+            hass,
+            bot.async_advertisement,
+            {"address": bot.address},
+            bluetooth.BluetoothScanningMode.PASSIVE,
+        )
+    )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_create_background_task(
         hass, _first_refresh(hass, bot), f"{DOMAIN}_first_refresh_{bot.address}"

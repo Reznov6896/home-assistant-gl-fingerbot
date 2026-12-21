@@ -23,11 +23,17 @@ from homeassistant.helpers.selector import (
 )
 
 from . import (
+    ANGLE_MAX,
+    ANGLE_MIN,
+    CONF_ANGLE,
     CONF_HOLD_TIME,
-    CONF_PUSH_TIME,
+    CONF_INTERVAL,
+    CONF_PRESSES,
     DEFAULT_HOLD_TIME,
-    DEFAULT_PUSH_TIME,
+    DEFAULT_INTERVAL,
+    DEFAULT_PRESSES,
     DOMAIN,
+    options_angle,
 )
 
 LOCAL_NAME = "FGB-01"
@@ -92,21 +98,22 @@ class FingerbotConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
 
-def _ms(low: int, high: int) -> NumberSelector:
+def _number(low: int, high: int, unit: str) -> NumberSelector:
     return NumberSelector(
         NumberSelectorConfig(
-            min=low, max=high, step=1, unit_of_measurement="ms", mode=NumberSelectorMode.BOX
+            min=low, max=high, step=1, unit_of_measurement=unit, mode=NumberSelectorMode.BOX
         )
     )
 
 
 class FingerbotOptionsFlow(OptionsFlow):
-    """Push time (angle) and hold time, read on every press: no reload needed."""
+    """Angle, hold time, presses: read on every press, no reload needed."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         if user_input is not None:
+            # Saved as an angle from now on: the old push_time key is dropped.
             return self.async_create_entry(
                 data={key: int(value) for key, value in user_input.items()}
             )
@@ -116,13 +123,20 @@ class FingerbotOptionsFlow(OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Required(
-                        CONF_PUSH_TIME,
-                        default=options.get(CONF_PUSH_TIME, DEFAULT_PUSH_TIME),
-                    ): _ms(300, 1000),
+                        CONF_ANGLE, default=options_angle(options)
+                    ): _number(ANGLE_MIN, ANGLE_MAX, "°"),
                     vol.Required(
                         CONF_HOLD_TIME,
                         default=options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME),
-                    ): _ms(100, 10000),
+                    ): _number(100, 10000, "ms"),
+                    vol.Required(
+                        CONF_PRESSES,
+                        default=options.get(CONF_PRESSES, DEFAULT_PRESSES),
+                    ): _number(1, 5, ""),
+                    vol.Required(
+                        CONF_INTERVAL,
+                        default=options.get(CONF_INTERVAL, DEFAULT_INTERVAL),
+                    ): _number(300, 5000, "ms"),
                 }
             ),
         )
