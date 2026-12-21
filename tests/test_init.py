@@ -1,0 +1,203 @@
+"""Presses, hold, battery, signal and errors, against a fake Fingerbot."""
+
+import asyncio
+from itertools import pairwise
+
+from bleak.exc import BleakError
+import pytest
+from pytest_homeassistant.common import mock_restore_cache
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
+from homeassistant.core import HomeAssistant, State
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+
+from .conftest import (
+    BATTERY,
+    HOLD,
+    LAST_PRESS,
+    LAST_RESULT,
+    PRESS,
+    RETURN,
+    SIGNAL,
+    advertise,
+    setup_bot,
+)
+
+PRESS_75 = bytes.fromhex("0300bc02f401bf02")  # 700, 500, 703 ms
+
+
+async def press(hass: HomeAssistant, entity_id: str = PRESS) -> None:
+    await hass.services.async_call("button", "press", {"entity_id": entity_id}, blocking=True)
+
+
+async def switch(hass: HomeAssistant, service: str) -> None:
+    await hass.services.async_call("switch", service, {"entity_id": HOLD}, blocking=True)
+
+
+async def test_first_read_waits_for_a_fresh_advert(hass: HomeAssistant, ble, client) -> None:
+    """The advertisement remembered from before a restart doesn't count."""
+    advertise(hass, age=30)
+    await setup_bot(hass, in_range=False)
+    await asyncio.sleep(0.1)  # time for the first read to start, if it wrongly would
+    assert ble.connect.await_count == 0
+    advertise(hass)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ble.connect.await_count == 1
+    assert hass.states.get(BATTERY).state == "87"
+
+
+async def test_battery_capped(hass: HomeAssistant, ble, client) -> None:
+    client.battery = 101
+    await setup_bot(hass)
+    assert hass.states.get(BATTERY).state == "100"
+
+
+async def test_press(hass: HomeAssistant, ble, client) -> None:
+    """One 0x03 write with the options, then disconnect; the reply refreshes the battery."""
+    await setup_bot(hass, {"angle": 75, "hold_time": 500})
+    client.disconnected = False
+    client.battery = 42
+    await press(hass)
+    assert client.writes == [PRESS_75]
+    assert client.disconnected
+    assert hass.states.get(LAST_RESULT).state == "ok"
+    assert hass.states.get(LAST_PRESS).state != STATE_UNKNOWN
+    assert hass.states.get(BATTERY).state == "42"
+
+
+async def test_several_presses(hass: HomeAssistant, ble, client) -> None:
+    """Each press waits for down + hold + up (300 + 100 + 303 ms) plus the pause (300 ms)."""
+    await setup_bot(hass, {"angle": 15, "hold_time": 100, "presses": 3, "interval": 300})
+    await press(hass)
+    assert client.writes == [bytes.fromhex("03002c0164002f01")] * 3
+    assert ble.connect.await_count == 2  # battery at setup, then one for the three presses
+    gaps = [b - a for a, b in pairwise(client.write_times)]
+    assert all(1.0 <= gap < 1.4 for gap in gaps), gaps
+
+
+async def test_second_press_ignored(hass: HomeAssistant, ble, client) -> None:
+    entry = await setup_bot(hass)
+    bot = entry.runtime_data
+    client.gate = asyncio.Event()
+    first = hass.async_create_task(bot.async_press())
+    await client.writing.wait()
+    await bot.async_press()  # returns at once, nothing sent
+    assert hass.states.get(LAST_RESULT).state == "ignored"
+    client.gate.set()
+    await first
+    assert len(client.writes) == 1
+    assert hass.states.get(LAST_RESULT).state == "ok"
+
+
+async def test_write_error(hass: HomeAssistant, ble, client) -> None:
+    await setup_bot(hass)
+    client.disconnected = False
+    client.write_error = BleakError()
+    with pytest.raises(HomeAssistantError) as err:
+        await press(hass)
+    assert err.value.translation_key == "ble_error"
+    assert err.value.translation_placeholders["error"] == "BleakError"
+    assert client.disconnected
+    assert hass.states.get(LAST_RESULT).state == "failed"
+    assert hass.states.get(LAST_PRESS).state == STATE_UNKNOWN
+
+
+async def test_out_of_range(hass: HomeAssistant, ble, client) -> None:
+    await setup_bot(hass, in_range=False)
+    with pytest.raises(HomeAssistantError) as err:
+        await press(hass)
+    assert err.value.translation_key == "out_of_range"
+    assert client.writes == []
+    assert hass.states.get(LAST_RESULT).state == "failed"
+
+
+async def test_failed_battery_read_still_a_press(hass: HomeAssistant, ble, client) -> None:
+    """The write was acknowledged: a failed read must not report an error."""
+    await setup_bot(hass)
+    client.read_error = BleakError("gone")
+    await press(hass)
+    assert len(client.writes) == 1
+    assert hass.states.get(LAST_RESULT).state == "ok"
+
+
+async def test_cancelled_press_disconnects(hass: HomeAssistant, ble, client) -> None:
+    """A bot left connected stops advertising, so cancelling must disconnect too."""
+    entry = await setup_bot(hass)
+    client.disconnected = False
+    client.gate = asyncio.Event()
+    task = hass.async_create_task(entry.runtime_data.async_press())
+    await client.writing.wait()  # connected, write in progress
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert client.disconnected
+    assert entry.runtime_data._pressing is False
+
+
+async def test_hold_release_return(hass: HomeAssistant, ble, client) -> None:
+    """01 holds, 02 releases, 09 brings the finger back; a press ends up too."""
+    await setup_bot(hass)
+    await switch(hass, "turn_on")
+    assert client.writes[-1] == b"\x01"
+    assert hass.states.get(HOLD).state == STATE_ON
+    await switch(hass, "turn_off")
+    assert client.writes[-1] == b"\x02"
+    assert hass.states.get(HOLD).state == STATE_OFF
+    await switch(hass, "turn_on")
+    await press(hass, RETURN)
+    assert client.writes[-1] == b"\x09"
+    assert hass.states.get(HOLD).state == STATE_OFF
+    await switch(hass, "turn_on")
+    await press(hass)
+    assert client.writes[-1][0] == 0x03
+    assert hass.states.get(HOLD).state == STATE_OFF
+
+
+async def test_hold_failure_keeps_state(hass: HomeAssistant, ble, client) -> None:
+    await setup_bot(hass)
+    client.write_error = BleakError()
+    with pytest.raises(HomeAssistantError):
+        await switch(hass, "turn_on")
+    assert hass.states.get(HOLD).state == STATE_OFF
+
+
+async def test_state_kept_across_restarts(hass: HomeAssistant, ble, client) -> None:
+    mock_restore_cache(
+        hass,
+        [
+            State(LAST_PRESS, "2026-12-21T21:00:00+00:00"),
+            State(LAST_RESULT, "failed"),
+            State(HOLD, STATE_ON),
+        ],
+    )
+    await setup_bot(hass)
+    assert hass.states.get(LAST_PRESS).state == "2026-12-21T21:00:00+00:00"
+    assert hass.states.get(LAST_RESULT).state == "failed"
+    assert hass.states.get(HOLD).state == STATE_ON
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_signal_follows_adverts(hass: HomeAssistant, ble, client) -> None:
+    """The Fingerbot always sends the same data: only the signal changes."""
+    await setup_bot(hass)
+    assert hass.states.get(SIGNAL).state == "-70"
+    for rssi in (-58, -64):
+        advertise(hass, rssi=rssi)
+        await hass.async_block_till_done()
+        assert hass.states.get(SIGNAL).state == str(rssi)
+
+
+async def test_signal_off_by_default(
+    hass: HomeAssistant, ble, client, entity_registry: er.EntityRegistry
+) -> None:
+    await setup_bot(hass)
+    assert entity_registry.async_get(SIGNAL).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    assert hass.states.get(SIGNAL) is None
+
+
+async def test_unload(hass: HomeAssistant, ble, client) -> None:
+    entry = await setup_bot(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
