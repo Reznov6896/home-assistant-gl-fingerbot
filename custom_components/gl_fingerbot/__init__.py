@@ -19,10 +19,7 @@ from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
-from homeassistant.helpers.update_coordinator import (
-    DataUpdateCoordinator,
-    UpdateFailedUnreachable,
-)
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailedUnreachable
 from homeassistant.util import dt as dt_util
 
 DOMAIN = "gl_fingerbot"
@@ -104,8 +101,10 @@ class Fingerbot(DataUpdateCoordinator[int]):
         self.address: str = entry.data[CONF_ADDRESS]
         self._lock = asyncio.Lock()
         self._pressing = False
+        self.held = False  # assumed: the bot can't tell whether its finger is down
         self.last_press: datetime | None = None
         self.last_result: str | None = None
+        self.heard = asyncio.Event()  # set by the first advertisement after setup
         info = bluetooth.async_last_service_info(hass, self.address, connectable=True)
         self.rssi: int | None = info.rssi if info else None
         version = info and info.manufacturer_data.get(MANUFACTURER_ID)
@@ -134,10 +133,13 @@ class Fingerbot(DataUpdateCoordinator[int]):
         )
 
     @callback
-    def async_advertisement(
-        self, info: bluetooth.BluetoothServiceInfoBleak, _change: bluetooth.BluetoothChange
-    ) -> None:
-        """Keep the signal strength of the last advertisement (~every 10.7 s)."""
+    def async_advertisement(self, info: bluetooth.BluetoothServiceInfoBleak) -> None:
+        """Every advertisement (~10.7 s apart), even unchanged: the bot is listening now.
+
+        Keeps its signal strength. The Fingerbot always sends the same data, so a
+        change-driven callback (async_register_callback) would only fire once.
+        """
+        self.heard.set()
         if info.rssi != self.rssi:
             self.rssi = info.rssi
             self.async_update_listeners()
@@ -233,15 +235,19 @@ class Fingerbot(DataUpdateCoordinator[int]):
             raise
         finally:
             self._pressing = False
+        self.held = False  # a press ends with the finger back up
         self._set_result(RESULT_OK)
         if battery is not None:
             self.async_set_updated_data(battery)
 
     async def async_send(self, command: bytes) -> None:
-        """One raw command (hold, release, return)."""
+        """One raw command: hold, release or return. Only hold leaves the finger down."""
         battery = await self._exchange([command])
+        self.held = command == CMD_HOLD
         if battery is not None:
             self.async_set_updated_data(battery)
+        else:
+            self.async_update_listeners()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FingerbotConfigEntry) -> bool:
@@ -249,30 +255,26 @@ async def async_setup_entry(hass: HomeAssistant, entry: FingerbotConfigEntry) ->
     bot = Fingerbot(hass, entry)
     entry.runtime_data = bot
     entry.async_on_unload(
-        bluetooth.async_register_callback(
-            hass,
-            bot.async_advertisement,
-            {"address": bot.address},
-            bluetooth.BluetoothScanningMode.PASSIVE,
+        bluetooth.async_register_advertisement_callback(
+            hass, bot.async_advertisement, bot.address
         )
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_create_background_task(
-        hass, _first_refresh(hass, bot), f"{DOMAIN}_first_refresh_{bot.address}"
+        hass, _first_refresh(bot), f"{DOMAIN}_first_refresh_{bot.address}"
     )
     return True
 
 
-async def _first_refresh(hass: HomeAssistant, bot: Fingerbot) -> None:
-    """Wait for one advertisement (~10.7 s apart) so a restart doesn't start with a miss."""
+async def _first_refresh(bot: Fingerbot) -> None:
+    """Wait for one advertisement (~10.7 s apart) so a restart doesn't start with a miss.
+
+    Not the one Home Assistant remembers from before the restart: only a new one
+    says the bot is listening now.
+    """
     with contextlib.suppress(TimeoutError):
-        await bluetooth.async_process_advertisements(
-            hass,
-            lambda _info: True,
-            {"address": bot.address},
-            bluetooth.BluetoothScanningMode.PASSIVE,
-            60,
-        )
+        async with asyncio.timeout(60):
+            await bot.heard.wait()
     await bot.async_refresh()
 
 

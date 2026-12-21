@@ -8,19 +8,10 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import (
-    ConfigEntry,
-    ConfigFlow,
-    ConfigFlowResult,
-    OptionsFlow,
-)
+from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import callback
-from homeassistant.helpers.selector import (
-    NumberSelector,
-    NumberSelectorConfig,
-    NumberSelectorMode,
-)
+from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig, NumberSelectorMode
 
 from . import (
     ANGLE_MAX,
@@ -107,7 +98,7 @@ def _number(low: int, high: int, unit: str) -> NumberSelector:
 
 
 class FingerbotOptionsFlow(OptionsFlow):
-    """Angle, hold time, presses: read on every press, no reload needed."""
+    """Angle, hold time, presses, pause: read on every press, no reload needed."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None

@@ -1,0 +1,26 @@
+{
+  "entity": {
+    "button": {
+      "return": {
+        "default": "mdi:undo-variant"
+      }
+    },
+    "switch": {
+      "hold": {
+        "default": "mdi:gesture-tap-hold"
+      }
+    },
+    "sensor": {
+      "last_press": {
+        "default": "mdi:gesture-tap"
+      },
+      "last_result": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "failed": "mdi:alert-circle-outline",
+          "ignored": "mdi:debug-step-over"
+        }
+      }
+    }
+  }
+}

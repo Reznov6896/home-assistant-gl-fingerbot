@@ -1,16 +1,14 @@
 """Sensors of the GL.iNet Fingerbot: battery, last press, its result, signal."""
 
+from datetime import datetime
+
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.const import (
-    PERCENTAGE,
-    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
-    EntityCategory,
-)
+from homeassistant.const import PERCENTAGE, SIGNAL_STRENGTH_DECIBELS_MILLIWATT, EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -86,7 +84,7 @@ class FingerbotLastPress(_FingerbotPressSensor):
             self.coordinator.last_press = dt_util.parse_datetime(last.state)
 
     @property
-    def native_value(self):
+    def native_value(self) -> datetime | None:
         return self.coordinator.last_press
 
 
@@ -115,11 +113,15 @@ class FingerbotLastResult(_FingerbotPressSensor):
 
 
 class FingerbotSignal(_FingerbotPressSensor):
-    """Signal strength of the last advertisement (~every 10.7 s)."""
+    """Signal strength of the last advertisement (~every 10.7 s).
+
+    Off by default: it changes with nearly every advertisement.
+    """
 
     _attr_translation_key = "signal"
     _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
     _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
     _attr_state_class = SensorStateClass.MEASUREMENT
 

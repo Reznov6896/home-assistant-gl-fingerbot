@@ -71,6 +71,12 @@
           "hold_time": "Durée d'appui",
           "presses": "Nombre d'appuis",
           "interval": "Pause entre deux appuis"
+        },
+        "data_description": {
+          "angle": "De 15 à 120 degrés. « Rester appuyé » reprend l'angle du dernier appui.",
+          "hold_time": "Temps pendant lequel le doigt reste sur le bouton.",
+          "presses": "De 1 à 5, l'un après l'autre.",
+          "interval": "Entre le moment où le doigt est remonté et l'appui suivant."
         }
       }
     }

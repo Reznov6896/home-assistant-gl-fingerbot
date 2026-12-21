@@ -71,6 +71,12 @@
           "hold_time": "Hold time",
           "presses": "Number of presses",
           "interval": "Pause between presses"
+        },
+        "data_description": {
+          "angle": "15 to 120 degrees. Hold down uses the angle of the last press.",
+          "hold_time": "How long the finger stays on the button.",
+          "presses": "1 to 5, one after the other.",
+          "interval": "From the moment the finger is back up to the next press."
         }
       }
     }
