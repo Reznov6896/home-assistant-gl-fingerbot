@@ -51,6 +51,7 @@ PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 RESULT_OK = "ok"
 RESULT_FAILED = "failed"
 RESULT_IGNORED = "ignored"
+RESULT_PARTIAL = "partial"  # several presses asked, only the first ones acknowledged
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,13 +118,16 @@ class Fingerbot(DataUpdateCoordinator[int]):
             **({"sw_version": ".".join(map(str, version[:3]))} if version else {}),
         )
 
-    def _error(self, key: str, err: Exception | None = None) -> HomeAssistantError:
+    def _error(
+        self, key: str, err: Exception | None = None, **placeholders: str
+    ) -> HomeAssistantError:
         return HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key=key,
             translation_placeholders={
                 "name": self.name,
                 "error": (str(err) or type(err).__name__) if err else "",
+                **placeholders,
             },
         )
 
@@ -172,6 +176,10 @@ class Fingerbot(DataUpdateCoordinator[int]):
                         async with asyncio.timeout(GATT_TIMEOUT):
                             await client.write_gatt_char(CHAR_UUID, command, response=True)
                     except BLEAK_RETRY_EXCEPTIONS as err:
+                        if index:
+                            raise self._error(
+                                "partial", err, done=str(index), presses=str(len(commands))
+                            ) from err
                         raise self._error("ble_error", err) from err
                 try:
                     async with asyncio.timeout(GATT_TIMEOUT):
@@ -205,7 +213,7 @@ class Fingerbot(DataUpdateCoordinator[int]):
 
     def _set_result(self, result: str) -> None:
         self.last_result = result
-        if result == RESULT_OK:
+        if result in (RESULT_OK, RESULT_PARTIAL):
             self.last_press = dt_util.utcnow()
         self.async_update_listeners()
 
@@ -230,8 +238,12 @@ class Fingerbot(DataUpdateCoordinator[int]):
         self._pressing = True
         try:
             battery = await self._exchange([command] * presses, pause)
-        except HomeAssistantError:
-            self._set_result(RESULT_FAILED)
+        except HomeAssistantError as err:
+            if err.translation_key == "partial":
+                self.held = False
+                self._set_result(RESULT_PARTIAL)
+            else:
+                self._set_result(RESULT_FAILED)
             raise
         finally:
             self._pressing = False

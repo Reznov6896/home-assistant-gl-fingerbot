@@ -18,6 +18,7 @@
         "default": "mdi:check-circle-outline",
         "state": {
           "failed": "mdi:alert-circle-outline",
+          "partial": "mdi:alert-circle-check-outline",
           "ignored": "mdi:debug-step-over"
         }
       }

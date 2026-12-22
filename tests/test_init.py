@@ -104,6 +104,24 @@ async def test_write_error(hass: HomeAssistant, ble, client) -> None:
     assert hass.states.get(LAST_PRESS).state == STATE_UNKNOWN
 
 
+async def test_second_press_fails(hass: HomeAssistant, ble, client) -> None:
+    """The first press was acknowledged: not "failed", and it counts as the last press."""
+    await setup_bot(hass, {"angle": 15, "hold_time": 100, "presses": 2, "interval": 300})
+    await switch(hass, "turn_on")
+    client.writes.clear()
+    client.write_error = BleakError("gone")
+    client.fail_from = 1
+    with pytest.raises(HomeAssistantError) as err:
+        await press(hass)
+    assert len(client.writes) == 1
+    assert hass.states.get(LAST_RESULT).state == "partial"
+    assert hass.states.get(LAST_PRESS).state != STATE_UNKNOWN
+    assert hass.states.get(HOLD).state == STATE_OFF
+    assert err.value.translation_key == "partial"
+    assert err.value.translation_placeholders["done"] == "1"
+    assert err.value.translation_placeholders["presses"] == "2"
+
+
 async def test_out_of_range(hass: HomeAssistant, ble, client) -> None:
     await setup_bot(hass, in_range=False)
     with pytest.raises(HomeAssistantError) as err:

@@ -14,7 +14,14 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import RESULT_FAILED, RESULT_IGNORED, RESULT_OK, Fingerbot, FingerbotConfigEntry
+from . import (
+    RESULT_FAILED,
+    RESULT_IGNORED,
+    RESULT_OK,
+    RESULT_PARTIAL,
+    Fingerbot,
+    FingerbotConfigEntry,
+)
 
 
 async def async_setup_entry(
@@ -89,11 +96,11 @@ class FingerbotLastPress(_FingerbotPressSensor):
 
 
 class FingerbotLastResult(_FingerbotPressSensor):
-    """Result of the last press: ok, failed, or ignored (one already running)."""
+    """Result of the last press: ok, partial, failed, or ignored (one already running)."""
 
     _attr_translation_key = "last_result"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [RESULT_OK, RESULT_FAILED, RESULT_IGNORED]
+    _attr_options = [RESULT_OK, RESULT_PARTIAL, RESULT_FAILED, RESULT_IGNORED]
 
     def __init__(self, bot: Fingerbot) -> None:
         super().__init__(bot, "last_result")

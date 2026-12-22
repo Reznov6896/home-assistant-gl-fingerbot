@@ -6,12 +6,12 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 
 ## What you get
 
-- Press (button): presses with the angle and times set in the options, once or several times in a row.
-- Hold down (switch): pushes and stays down until you turn it off.
+- Press (button): presses with the angle and times set in the options. It can also press several times in a row, but I've only run that against the fake Fingerbot of the tests, not on the device yet.
+- Hold down (switch): pushes and stays down until you turn it off. Not tried on the device yet either.
 - Bring the finger back (button, under Configuration): sends the Fingerbot's own "return" command, in case the finger ever stays down.
 - Battery (sensor): read every 12 hours and after each command. If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
 - Last press (sensor): time of the last press the Fingerbot acknowledged, kept across restarts.
-- Last press result (sensor): Done, Failed, or Ignored when a press was already running.
+- Last press result (sensor): Done, Failed, Ignored when a press was already running, or Partly done when several presses were asked and the Bluetooth link dropped after the first ones.
 - Bluetooth signal (sensor, off by default): signal strength of the last advertisement, about every 10.7 seconds.
 
 ![Device page in Home Assistant (French UI)](images/device.png)
@@ -22,7 +22,7 @@ Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on e
 
 | Option | Range | Default |
 | --- | --- | --- |
-| Angle | 15 to 120 degrees | 90 |
+| Angle (approximate, see [below](#angle)) | 15 to 120 degrees | 90 |
 | Hold time | 100 to 10000 ms | 500 |
 | Number of presses | 1 to 5 | 1 |
 | Pause between presses | 300 to 5000 ms | 1000 |
@@ -43,7 +43,7 @@ A second press while the first one is still running is ignored, so a double tap 
 
 ## Angle
 
-There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed, I haven't measured it.
+There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. I haven't measured the real angle, so take the number as a setting to adjust and not as a protractor reading.
 
 My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 65 and 67 degrees didn't reach the button, 70 pressed it but not all the way, 75 is right.
 
@@ -86,3 +86,9 @@ pytest
 ```
 
 Written with the help of [Claude Code](https://claude.com/claude-code).
+
+What changed between versions is in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE).

@@ -38,6 +38,7 @@ class FakeClient:
         self.write_times: list[float] = []
         self.battery = 87
         self.write_error: Exception | None = None
+        self.fail_from = 0  # how many writes go through before write_error
         self.read_error: Exception | None = None
         self.gate: asyncio.Event | None = None
         self.writing = asyncio.Event()
@@ -47,7 +48,7 @@ class FakeClient:
         self.writing.set()
         if self.gate is not None:
             await self.gate.wait()
-        if self.write_error is not None:
+        if self.write_error is not None and len(self.writes) >= self.fail_from:
             raise self.write_error
         self.writes.append(bytes(data))
         self.write_times.append(time.monotonic())

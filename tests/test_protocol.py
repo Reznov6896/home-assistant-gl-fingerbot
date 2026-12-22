@@ -1,8 +1,14 @@
 """Angle <-> push time, and the bytes written for a press."""
 
+import json
+from pathlib import Path
+import re
+
 import pytest
 
 from custom_components.gl_fingerbot import angle_to_ms, ms_to_angle, options_angle, press_command
+
+ROOT = Path(__file__).parents[1]
 
 
 @pytest.mark.parametrize(
@@ -30,3 +36,9 @@ def test_press_command() -> None:
     assert press_command({"angle": 75, "hold_time": 500}) == command
     assert press_command({"push_time": 700, "hold_time": 500}) == command
     assert press_command({}) == bytes.fromhex("03002003f4012303")  # 800, 500, 803
+
+
+def test_version_is_the_one_of_the_changelog() -> None:
+    manifest = json.loads((ROOT / "custom_components/gl_fingerbot/manifest.json").read_text())
+    changelog = (ROOT / "CHANGELOG.md").read_text()
+    assert re.search(r"^## (\S+)", changelog, re.MULTILINE)[1] == manifest["version"]

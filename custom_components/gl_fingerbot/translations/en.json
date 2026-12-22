@@ -45,6 +45,7 @@
         "name": "Last press result",
         "state": {
           "ok": "Done",
+          "partial": "Partly done",
           "failed": "Failed",
           "ignored": "Ignored (one was running)"
         }
@@ -60,6 +61,9 @@
     },
     "ble_error": {
       "message": "{name}: Bluetooth error ({error})."
+    },
+    "partial": {
+      "message": "{name}: only {done} of {presses} presses confirmed, then a Bluetooth error ({error})."
     }
   },
   "options": {

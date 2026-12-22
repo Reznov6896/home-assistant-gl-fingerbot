@@ -45,6 +45,7 @@
         "name": "Résultat du dernier appui",
         "state": {
           "ok": "Réussi",
+          "partial": "Partiel",
           "failed": "Échec",
           "ignored": "Ignoré (un appui était en cours)"
         }
@@ -60,6 +61,9 @@
     },
     "ble_error": {
       "message": "{name} : erreur Bluetooth ({error})."
+    },
+    "partial": {
+      "message": "{name} : {done} appui(s) confirmé(s) sur {presses}, puis erreur Bluetooth ({error})."
     }
   },
   "options": {
