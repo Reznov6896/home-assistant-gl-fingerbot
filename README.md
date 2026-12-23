@@ -11,7 +11,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 - Bring the finger back (button, under Configuration): sends the Fingerbot's own "return" command, in case the finger ever stays down.
 - Battery (sensor): read every 12 hours and after each command. If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
 - Last press (sensor): time of the last press the Fingerbot acknowledged, kept across restarts.
-- Last press result (sensor): Done, Failed, Ignored when a press was already running, or Partly done when several presses were asked and the Bluetooth link dropped after the first ones.
+- Last press result (sensor): Done, Failed, Ignored when a press was already running, or Partly done when several presses were asked and only the first ones were done (Bluetooth link dropped, script stopped).
 - Bluetooth signal (sensor, off by default): signal strength of the last advertisement, about every 10.7 seconds.
 
 ![Device page in Home Assistant (French UI)](images/device.png)
@@ -37,7 +37,7 @@ Unplug the GL.iNet USB receiver from the KVM first. When the KVM is connected to
 
 ## Delay
 
-A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. I'm fine with that for a door intercom, so the integration connects on demand and doesn't keep the link open. If the Fingerbot is out of range, it can take about a minute before the error shows up.
+A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. The integration connects on demand and doesn't keep the link open. If the Fingerbot is out of range, it can take about a minute before the error shows up.
 
 A second press while the first one is still running is ignored, so a double tap doesn't press twice. If Home Assistant shows an error, look before pressing again: the press can have happened with only the reply lost.
 
@@ -45,7 +45,7 @@ A second press while the first one is still running is ignored, so a double tap 
 
 There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. I haven't measured the real angle, so take the number as a setting to adjust and not as a protractor reading.
 
-My intercom button sits flush with the base, and at 120 degrees it pushed hard enough that I was worried the Fingerbot would come off the wall. So I went down step by step: 65 and 67 degrees didn't reach the button, 70 pressed it but not all the way, 75 is right.
+Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked, and 120 pushed hard enough to risk pulling it off the wall.
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 
@@ -72,7 +72,7 @@ Everything goes through one characteristic, `63630002-39fe-48d0-b1d8-d18d647d5fa
 
 Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms, repeat count, repeat interval. The battery can read 101, the integration caps it at 100. The Fingerbot advertises as `FGB-01`, with its firmware version in manufacturer data `0xFFFF` (3 bytes, mine says 1.1.0). Firmware updates go through the standard Zephyr SMP service (`8d53dc1d-...`), which is what the KVM uses.
 
-I found this by reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`) and then testing from my NAS with bleak.
+I found this by reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`) and then testing with bleak.
 
 ## Tested on
 
