@@ -45,7 +45,7 @@ DEFAULT_INTERVAL = 1000
 ANGLE_MIN, ANGLE_MAX = 15, 120  # 300 to 1000 ms, never above the KVM's firm press
 
 MANUFACTURER_ID = 0xFFFF  # advertised firmware version, 3 bytes
-GATT_TIMEOUT = 10  # seconds for one write or read, so a stuck link can't hold the lock
+GATT_TIMEOUT = 10  # seconds for a write, a read or a disconnect: a stuck link can't hold the lock
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
 RESULT_OK = "ok"
@@ -148,12 +148,15 @@ class Fingerbot(DataUpdateCoordinator[int]):
             self.rssi = info.rssi
             self.async_update_listeners()
 
-    async def _exchange(self, commands: list[bytes], pause: float = 0) -> int | None:
+    async def _exchange(
+        self, commands: list[bytes], pause: float = 0, sent: list[bytes] | None = None
+    ) -> int | None:
         """Connect, send the commands (pause seconds apart), then read the battery.
 
         Once the first write is acknowledged, a failed read or disconnect no longer
         raises: it must not report a press that did happen (double press).
         A failed write may still have pressed (lost acknowledgement): BLE can't tell.
+        `sent` receives the commands as they are acknowledged.
         """
         async with self._lock:
             if (device := self._ble_device()) is None:
@@ -181,6 +184,8 @@ class Fingerbot(DataUpdateCoordinator[int]):
                                 "partial", err, done=str(index), presses=str(len(commands))
                             ) from err
                         raise self._error("ble_error", err) from err
+                    if sent is not None:
+                        sent.append(command)
                 try:
                     async with asyncio.timeout(GATT_TIMEOUT):
                         raw = await client.read_gatt_char(CHAR_UUID)
@@ -196,7 +201,8 @@ class Fingerbot(DataUpdateCoordinator[int]):
 
     async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
         try:
-            await client.disconnect()
+            async with asyncio.timeout(GATT_TIMEOUT):
+                await client.disconnect()
         except BLEAK_RETRY_EXCEPTIONS as err:
             _LOGGER.debug("%s: disconnect failed: %s", self.name, err)
 
@@ -235,15 +241,22 @@ class Fingerbot(DataUpdateCoordinator[int]):
         interval = int(options.get(CONF_INTERVAL, DEFAULT_INTERVAL))
         # The next press waits for the whole movement (down, hold, up) plus the pause.
         pause = (2 * push + 3 + hold + interval) / 1000
+        sent: list[bytes] = []
         self._pressing = True
         try:
-            battery = await self._exchange([command] * presses, pause)
+            battery = await self._exchange([command] * presses, pause, sent)
         except HomeAssistantError as err:
             if err.translation_key == "partial":
                 self.held = False
                 self._set_result(RESULT_PARTIAL)
             else:
                 self._set_result(RESULT_FAILED)
+            raise
+        except asyncio.CancelledError:
+            # The script that asked was stopped: the presses already done still count.
+            if sent:
+                self.held = False
+                self._set_result(RESULT_OK if len(sent) == presses else RESULT_PARTIAL)
             raise
         finally:
             self._pressing = False

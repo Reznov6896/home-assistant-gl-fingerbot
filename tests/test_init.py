@@ -219,3 +219,31 @@ async def test_unload(hass: HomeAssistant, ble, client) -> None:
     entry = await setup_bot(hass)
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_cancelled_after_the_first_press(hass: HomeAssistant, ble, client) -> None:
+    """A script stopped between two presses: the first one did happen."""
+    entry = await setup_bot(hass, {"presses": 2, "interval": 5000})
+    task = hass.async_create_task(entry.runtime_data.async_press())
+    await client.writing.wait()
+    assert len(client.writes) == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert hass.states.get(LAST_RESULT).state == "partial"
+    assert hass.states.get(LAST_PRESS).state != STATE_UNKNOWN
+
+
+async def test_disconnect_that_never_ends(hass: HomeAssistant, ble, client, monkeypatch) -> None:
+    """It must not hold the lock: every later press would be ignored until a restart."""
+    await setup_bot(hass)
+    monkeypatch.setattr("custom_components.gl_fingerbot.GATT_TIMEOUT", 0.05)
+
+    async def stuck() -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(client, "disconnect", stuck)
+    async with asyncio.timeout(1):
+        await press(hass)
+        await press(hass)
+    assert len(client.writes) == 2
