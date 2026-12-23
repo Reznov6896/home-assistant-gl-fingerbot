@@ -45,7 +45,7 @@ A second press while the first one is still running is ignored, so a double tap 
 
 There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. I haven't measured the real angle, so take the number as a setting to adjust and not as a protractor reading.
 
-Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked, and 120 pushed hard enough to risk pulling it off the wall.
+Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked, and 120 pushed hard enough to risk pulling the Fingerbot off.
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 

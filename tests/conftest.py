@@ -20,14 +20,14 @@ from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import HomeAssistant
 
 ADDRESS = "AA:BB:CC:DD:EE:FF"  # not a real Fingerbot
-NAME = "Fingerbot vert"
-PRESS = "button.fingerbot_vert_press"
-RETURN = "button.fingerbot_vert_bring_the_finger_back"
-HOLD = "switch.fingerbot_vert_hold_down"
-BATTERY = "sensor.fingerbot_vert_battery"
-LAST_PRESS = "sensor.fingerbot_vert_last_press"
-LAST_RESULT = "sensor.fingerbot_vert_last_press_result"
-SIGNAL = "sensor.fingerbot_vert_bluetooth_signal"
+NAME = "Test bot"
+PRESS = "button.test_bot_press"
+RETURN = "button.test_bot_bring_the_finger_back"
+HOLD = "switch.test_bot_hold_down"
+BATTERY = "sensor.test_bot_battery"
+LAST_PRESS = "sensor.test_bot_last_press"
+LAST_RESULT = "sensor.test_bot_last_press_result"
+SIGNAL = "sensor.test_bot_bluetooth_signal"
 
 
 class FakeClient:

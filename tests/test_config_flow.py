@@ -26,10 +26,10 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     )
     assert result["step_id"] == "name"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_NAME: "  Fingerbot vert "}
+        result["flow_id"], {CONF_NAME: "  Test bot "}
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Fingerbot vert"
+    assert result["title"] == "Test bot"
     assert result["data"] == {CONF_ADDRESS: ADDRESS}
     assert result["result"].unique_id == ADDRESS
 
