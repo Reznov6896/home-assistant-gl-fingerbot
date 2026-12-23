@@ -6,7 +6,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with
 
 ## What you get
 
-- Press (button): presses with the angle and times set in the options. It can also press several times in a row, but I've only run that against the fake Fingerbot of the tests, not on the device yet.
+- Press (button): presses with the angle and times set in the options. It can also press several times in a row (only tested against the fake Fingerbot of the tests, not on the device yet).
 - Hold down (switch): pushes and stays down until you turn it off. Not tried on the device yet either.
 - Bring the finger back (button, under Configuration): sends the Fingerbot's own "return" command, in case the finger ever stays down.
 - Battery (sensor): read every 12 hours and after each command. If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
@@ -43,9 +43,9 @@ A second press while the first one is still running is ignored, so a double tap 
 
 ## Angle
 
-There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. I haven't measured the real angle, so take the number as a setting to adjust and not as a protractor reading.
+There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. The real angle hasn't been measured, so treat the number as approximate and adjust it.
 
-Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked, and 120 pushed hard enough to risk pulling the Fingerbot off.
+Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked. At 120 it pushed hard enough to risk knocking the Fingerbot off its mount.
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 
@@ -70,9 +70,9 @@ Everything goes through one characteristic, `63630002-39fe-48d0-b1d8-d18d647d5fa
 | `09` | bring the finger back to rest |
 | `0A` | refresh battery |
 
-Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms, repeat count, repeat interval. The battery can read 101, the integration caps it at 100. The Fingerbot advertises as `FGB-01`, with its firmware version in manufacturer data `0xFFFF` (3 bytes, mine says 1.1.0). Firmware updates go through the standard Zephyr SMP service (`8d53dc1d-...`), which is what the KVM uses.
+Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms, repeat count, repeat interval. The battery can read 101, the integration caps it at 100. The Fingerbot advertises as `FGB-01`, with its firmware version in manufacturer data `0xFFFF` (3 bytes, 1.1.0 on the one tested). Firmware updates go through the standard Zephyr SMP service (`8d53dc1d-...`), which is what the KVM uses.
 
-I found this by reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`) and then testing with bleak.
+The protocol comes from reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`), then testing with bleak.
 
 ## Tested on
 
