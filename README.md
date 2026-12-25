@@ -80,7 +80,7 @@ Presses asked while one is running wait for their turn, so a double tap presses 
 
 There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. The real angle hasn't been measured, so treat the number as approximate and adjust it.
 
-Start low: a new install is set to 75 degrees, below the KVM's light press. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked. At 120 it pushed hard enough to risk knocking the Fingerbot off its mount. Leave some margin: at 80, a second press 11 seconds after the first one moved the finger without pushing the button. At 85 both did.
+Start low: a new install is set to 75 degrees, below the KVM's light press. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked. At 120 it pushed hard enough to risk knocking the Fingerbot off its mount. Leave some margin. At 80, with two presses 11 seconds apart, the second one didn't push the button. At 85 both worked.
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 
@@ -111,7 +111,7 @@ The protocol comes from reading the `fingerbot` script on the KVM (`/usr/sbin/fi
 
 ## Tested on
 
-One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press, several presses, two presses asked at once, Bring the finger back and the battery measure were tried on the Fingerbot. The commands of Hold down (`01`, `02`) were too, from a script, not with the switch. Light press, Firm press and the 60 s hold time were only tried against the fake one below.
+One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press, several presses, two presses asked at once, Bring the finger back and the battery measure were tried on the Fingerbot. The commands of Hold down (`01`, `02`) were too, from a script, not with the switch. Light press, Firm press, the 60 s hold time, the 2 minute limit and stopping a series were only tried against the fake one below.
 
 The tests run without any Bluetooth hardware, against a fake Fingerbot, with Home Assistant's own `pytest-homeassistant`:
 

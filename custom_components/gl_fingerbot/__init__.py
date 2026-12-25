@@ -352,8 +352,9 @@ class Fingerbot(DataUpdateCoordinator[int]):
             except BLEAK_RETRY_EXCEPTIONS as err:
                 raise self._error("ble_error", err) from err
             self._finger_back = self.hass.loop.time() + FINGER_UP_TIME
-        self.held = False
-        self.async_update_listeners()
+            # Before the disconnect, as in _hold: if that one is cancelled, the finger is up anyway.
+            self.held = False
+            self.async_update_listeners()
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: FingerbotConfigEntry) -> bool:

@@ -8,12 +8,12 @@ from bleak.exc import BleakError
 import pytest
 
 import custom_components.gl_fingerbot as mod
-from homeassistant.const import STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.util import dt as dt_util
 
 from .conftest import HOLD, LAST_PRESS, LAST_RESULT, RETURN, setup_bot
-from .test_init import press
+from .test_init import press, switch
 
 FAST = {"angle": 15, "hold_time": 100}  # one press = 0.7 s
 
@@ -145,6 +145,25 @@ async def test_hold_then_script_stopped(hass, ble, client, monkeypatch):
     await finish(t)
     assert client.writes == [b"\x01"]
     assert hass.states.get(HOLD).state == STATE_ON
+
+
+async def test_release_then_script_stopped(hass, ble, client, monkeypatch):
+    """The finger is back up: same thing, the switch must say so."""
+    entry = await setup_bot(hass, {"angle": 90})
+    await switch(hass, "turn_on")
+    start = asyncio.Event()
+
+    async def slow():
+        start.set()
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(client, "disconnect", slow)
+    t = hass.async_create_task(entry.runtime_data.async_finger_up(mod.CMD_RELEASE))
+    await start.wait()
+    t.cancel()
+    await finish(t)
+    assert client.writes == [b"\x01", b"\x02"]
+    assert hass.states.get(HOLD).state == STATE_OFF
 
 
 async def test_script_stopped_while_waiting(hass, ble, client):
