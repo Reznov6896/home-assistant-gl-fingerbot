@@ -10,7 +10,7 @@ import pytest
 from pytest_homeassistant.common import async_mock_service, mock_restore_cache
 import yaml
 
-from custom_components.gl_fingerbot import RESULT_FAILED, RESULT_IGNORED, RESULT_OK, RESULT_PARTIAL
+from custom_components.gl_fingerbot import RESULT_FAILED, RESULT_OK, RESULT_PARTIAL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
@@ -83,18 +83,127 @@ async def test_several_presses(hass: HomeAssistant, ble, client) -> None:
     assert all(1.0 <= gap < 1.4 for gap in gaps), gaps
 
 
-async def test_second_press_ignored(hass: HomeAssistant, ble, client) -> None:
+async def test_battery_measured_before_each_read(hass: HomeAssistant, ble, client) -> None:
+    """The bot repeats its last measure until asked for a new one."""
     entry = await setup_bot(hass)
+    assert hass.states.get(BATTERY).state == "87"
+    client.battery = 69
+    await entry.runtime_data.async_refresh()
+    assert hass.states.get(BATTERY).state == "69"
+
+
+async def test_battery_measured_once_the_finger_is_back(hass: HomeAssistant, ble, client) -> None:
+    await setup_bot(hass, {"angle": 15, "hold_time": 100})
+    await press(hass)
+    assert len(client.measured_at) == 2  # setup, then the press
+    assert client.measured_at[1] - client.write_times[0] >= 0.7  # 300 + 100 + 303 ms
+
+
+async def test_no_battery_read_after_a_long_press(hass: HomeAssistant, ble, client) -> None:
+    """Up to 60 s: the link isn't kept open that long just for the battery."""
+    await setup_bot(hass, {"hold_time": 60000})
+    client.disconnected = False
+    async with asyncio.timeout(1):
+        await press(hass)
+    assert client.writes == [bytes.fromhex("0300200360ea2303")]
+    assert client.disconnected
+    assert len(client.measured_at) == 1
+    assert hass.states.get(LAST_RESULT).state == "ok"
+
+
+async def test_presses_wait_for_their_turn(hass: HomeAssistant, ble, client) -> None:
+    """Three asked at once: three presses, each after the finger of the one before is back."""
+    entry = await setup_bot(hass, {"angle": 15, "hold_time": 100})
+    bot = entry.runtime_data
+    await asyncio.gather(bot.async_press(), bot.async_press(), bot.async_press())
+    assert len(client.writes) == 3
+    gaps = [b - a for a, b in pairwise(client.write_times)]
+    assert all(0.7 <= gap < 1.4 for gap in gaps), gaps
+    assert hass.states.get(LAST_RESULT).state == "ok"
+
+
+async def test_failed_press_does_not_drop_the_next(hass: HomeAssistant, ble, client) -> None:
+    entry = await setup_bot(hass, {"angle": 15, "hold_time": 100})
     bot = entry.runtime_data
     client.gate = asyncio.Event()
+    client.write_error = BleakError("gone")
     first = hass.async_create_task(bot.async_press())
     await client.writing.wait()
-    await bot.async_press()  # returns at once, nothing sent
-    assert hass.states.get(LAST_RESULT).state == "ignored"
+    second = hass.async_create_task(bot.async_press())
+    await asyncio.sleep(0)
     client.gate.set()
-    await first
+    with pytest.raises(HomeAssistantError):
+        await first
+    client.write_error = None
+    await second
     assert len(client.writes) == 1
     assert hass.states.get(LAST_RESULT).state == "ok"
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_light_and_firm_press(hass: HomeAssistant, ble, client) -> None:
+    """The KVM's 800 and 1000 ms, with the hold time of the options."""
+    await setup_bot(hass, {"angle": 15, "hold_time": 100})
+    await press(hass, "button.test_bot_light_press_90deg")
+    await press(hass, "button.test_bot_firm_press_120deg")
+    assert client.writes == [
+        bytes.fromhex("0300200364002303"),
+        bytes.fromhex("0300e8036400eb03"),
+    ]
+
+
+async def test_light_and_firm_press_off_by_default(
+    hass: HomeAssistant, ble, client, entity_registry: er.EntityRegistry
+) -> None:
+    entry = await setup_bot(hass)
+    off = {
+        e.unique_id.split("_", 1)[1]
+        for e in er.async_entries_for_config_entry(entity_registry, entry.entry_id)
+        if e.disabled_by
+    }
+    assert off == {"light_press", "firm_press", "signal"}
+
+
+async def test_hold_never_goes_further_than_the_options(hass: HomeAssistant, ble, client) -> None:
+    """Hold down uses the angle the bot kept: after a firm press it would go to 120."""
+    entry = await setup_bot(hass, {"angle": 75, "hold_time": 100})
+    await entry.runtime_data.async_press(120)
+    client.writes.clear()
+    with pytest.raises(HomeAssistantError) as err:
+        await switch(hass, "turn_on")
+    assert err.value.translation_key == "hold_angle"
+    assert err.value.translation_placeholders["kept"] == "120"
+    assert err.value.translation_placeholders["angle"] == "75"
+    assert client.writes == []
+    assert hass.states.get(HOLD).state == STATE_OFF
+    await press(hass)
+    await switch(hass, "turn_on")
+    assert client.writes[-1] == b"\x01"
+
+
+async def test_hold_waits_for_the_press_and_release_cancels_it(
+    hass: HomeAssistant, ble, client
+) -> None:
+    entry = await setup_bot(hass, {"angle": 15, "hold_time": 100})
+    bot = entry.runtime_data
+    presses = [hass.async_create_task(bot.async_press()) for _ in range(2)]
+    await client.writing.wait()
+    hold = hass.async_create_task(bot.async_hold())
+    await asyncio.gather(*presses, hold)
+    assert [w[0] for w in client.writes] == [3, 3, 1]  # in the order asked
+    assert client.write_times[2] - client.write_times[1] >= 0.7
+    assert hass.states.get(HOLD).state == STATE_ON
+    await switch(hass, "turn_off")
+    client.writes.clear()
+    client.writing.clear()
+    running = hass.async_create_task(bot.async_press())
+    await client.writing.wait()
+    hold = hass.async_create_task(bot.async_hold())
+    await asyncio.sleep(0)
+    await switch(hass, "turn_off")
+    await asyncio.gather(running, hold)
+    assert b"\x01" not in client.writes
+    assert hass.states.get(HOLD).state == STATE_OFF
 
 
 async def test_write_error(hass: HomeAssistant, ble, client) -> None:
@@ -112,6 +221,7 @@ async def test_write_error(hass: HomeAssistant, ble, client) -> None:
 
 async def test_second_press_fails(hass: HomeAssistant, ble, client) -> None:
     """The first press was acknowledged: not "failed", and it counts as the last press."""
+    client.kept = (300, 100, 303)
     await setup_bot(hass, {"angle": 15, "hold_time": 100, "presses": 2, "interval": 300})
     await switch(hass, "turn_on")
     client.writes.clear()
@@ -157,7 +267,10 @@ async def test_cancelled_press_disconnects(hass: HomeAssistant, ble, client) -> 
     with pytest.raises(asyncio.CancelledError):
         await task
     assert client.disconnected
-    assert entry.runtime_data._pressing is False
+    assert hass.states.get(LAST_RESULT).state == "failed"  # it may have pressed, not confirmed
+    client.gate = None
+    await press(hass)  # not blocked
+    assert hass.states.get(LAST_RESULT).state == "ok"
 
 
 async def test_hold_release_return(hass: HomeAssistant, ble, client) -> None:
@@ -241,7 +354,7 @@ async def test_cancelled_after_the_first_press(hass: HomeAssistant, ble, client)
 
 
 async def test_disconnect_that_never_ends(hass: HomeAssistant, ble, client, monkeypatch) -> None:
-    """It must not hold the lock: every later press would be ignored until a restart."""
+    """It must not hold the lock: every later press would wait until a restart."""
     await setup_bot(hass)
     monkeypatch.setattr("custom_components.gl_fingerbot.GATT_TIMEOUT", 0.05)
 
@@ -249,7 +362,7 @@ async def test_disconnect_that_never_ends(hass: HomeAssistant, ble, client, monk
         await asyncio.Event().wait()
 
     monkeypatch.setattr(client, "disconnect", stuck)
-    async with asyncio.timeout(1):
+    async with asyncio.timeout(6):
         await press(hass)
         await press(hass)
     assert len(client.writes) == 2
@@ -282,4 +395,4 @@ async def test_automation_of_the_readme(
 def test_readme_names_every_result() -> None:
     """The values an automation can compare to are the ones of the sensor."""
     listed = re.findall(r"`(\w+)`", re.search(r"^The result is (.*?)\.", README, re.MULTILINE)[1])
-    assert listed == [RESULT_OK, RESULT_FAILED, RESULT_PARTIAL, RESULT_IGNORED]
+    assert listed == [RESULT_OK, RESULT_FAILED, RESULT_PARTIAL]

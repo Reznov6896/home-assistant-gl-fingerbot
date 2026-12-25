@@ -6,12 +6,13 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory, and their [user guide](htt
 
 ## What you get
 
-- Press (button): presses with the angle and times set in the options. It can also press several times in a row (only tested against the fake Fingerbot of the tests, not on the device yet).
-- Hold down (switch): pushes and stays down until you turn it off. Not tried on the device yet either.
+- Press (button): presses with the angle and times set in the options. It can also press several times in a row.
+- Light press (90°) and Firm press (120°) (buttons, off by default): the two presses of the KVM, whatever the angle in the options. The firm one can knock a badly stuck Fingerbot off its mount.
+- Hold down (switch): pushes and stays down until you turn it off.
 - Bring the finger back (button, under Configuration): sends the Fingerbot's own "return" command, in case the finger ever stays down.
-- Battery (sensor): read every 12 hours and after each command. If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
+- Battery (sensor): measured every 12 hours and after each press (not after a press of more than 5 seconds). If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
 - Last press (sensor): time of the last press the Fingerbot acknowledged, kept across restarts.
-- Last press result (sensor): Done, Failed, Ignored when a press was already running, or Partly done when several presses were asked and only the first ones were done (Bluetooth link dropped, script stopped).
+- Last press result (sensor): Done, Failed, or Partly done when several presses were asked and only the first ones were done (Bluetooth link dropped, script stopped).
 - Bluetooth signal (sensor, off by default): signal strength of the last advertisement, about every 10.7 seconds.
 
 ![Device page in Home Assistant (French UI)](images/device.png)
@@ -23,7 +24,7 @@ Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on e
 | Option | Range | Default |
 | --- | --- | --- |
 | Angle (approximate, see [below](#angle)) | 15 to 120 degrees | 75 |
-| Hold time | 100 to 10000 ms | 500 |
+| Hold time | 100 to 60000 ms | 500 |
 | Number of presses | 1 to 5 | 1 |
 | Pause between presses | 300 to 5000 ms | 1000 |
 
@@ -65,13 +66,13 @@ actions:
           message: "Press not confirmed: {{ states('sensor.desk_pc_last_press_result') }}"
 ```
 
-The result is `ok`, `failed`, `partial` or `ignored`. Don't press again by itself on `failed`: the press can have happened with only the reply lost, and a second one could turn the PC off. These are the English entity IDs, Home Assistant makes them in its own language, so copy yours from the device page.
+The result is `ok`, `failed` or `partial`. Don't press again by itself on `failed`: the press can have happened with only the reply lost, and a second one could turn the PC off. These are the English entity IDs, Home Assistant makes them in its own language, so copy yours from the device page.
 
 ## Delay
 
 A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. The integration connects on demand and doesn't keep the link open. If the Fingerbot is out of range, it can take about a minute before the error shows up.
 
-A second press while the first one is still running is ignored, so a double tap doesn't press twice. If Home Assistant shows an error, look before pressing again: the press can have happened with only the reply lost.
+Presses asked while one is running wait for their turn, so a double tap presses twice. Each one needs its own connection, which can add up to ~15 seconds. If Home Assistant shows an error, look before pressing again: the press can have happened with only the reply lost.
 
 ## Angle
 
@@ -81,7 +82,7 @@ Start low: a new install is set to 75 degrees, below the KVM's light press. On a
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 
-Hold down doesn't send an angle. The Fingerbot goes to the one it kept, which is the angle of the last press. It can't tell whether its finger is down, so the switch shows what Home Assistant last sent: Press and Bring the finger back turn it off, and it's restored after a restart.
+Hold down doesn't send an angle. The Fingerbot goes to the one it kept, which is the angle of the last press, and I found no command to change it without pressing. If that angle is larger than the one in the options, after a firm press for example, Hold down gives an error instead: press once with Press, then try again. It can't tell whether its finger is down, so the switch shows what Home Assistant last sent: Press and Bring the finger back turn it off, and it's restored after a restart.
 
 ## Security
 
@@ -100,15 +101,15 @@ Everything goes through one characteristic, `63630002-39fe-48d0-b1d8-d18d647d5fa
 | `05 00` + count, interval (uint16 LE) | repeat (not used here) |
 | `06` | stop repeating |
 | `09` | bring the finger back to rest |
-| `0A` | refresh battery |
+| `0A` | measure the battery |
 
-Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms, repeat count, repeat interval. The battery can read 101, the integration caps it at 100. The Fingerbot advertises as `FGB-01`, with its firmware version in manufacturer data `0xFFFF` (3 bytes, 1.1.0 on the one tested). Firmware updates go through the standard Zephyr SMP service (`8d53dc1d-...`), which is what the KVM uses.
+Reading it returns 6 little-endian uint16: battery %, push ms, hold ms, pull ms, repeat count, repeat interval. The battery value is the last measure: mine still read 0 until I sent `0A`, then 68. It can read 101, the integration caps it at 100. The Fingerbot advertises as `FGB-01`, with its firmware version in manufacturer data `0xFFFF` (3 bytes, 1.1.0 on the one tested). Firmware updates go through the standard Zephyr SMP service (`8d53dc1d-...`), which is what the KVM uses.
 
 The protocol comes from reading the `fingerbot` script on the KVM (`/usr/sbin/fingerbot`), then testing with bleak.
 
 ## Tested on
 
-One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press and Bring the finger back were tried on the Fingerbot. Several presses and Hold down haven't been tried on the device yet (Hold down uses the same `01` and `02` commands as GL.iNet's tool).
+One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press, several presses, Bring the finger back and the battery measure were tried on the Fingerbot. The commands of Hold down (`01`, `02`) were too, from a script, not with the switch. Light press, Firm press and presses waiting for their turn were only tried against the fake one below.
 
 The tests run without any Bluetooth hardware, against a fake Fingerbot, with Home Assistant's own `pytest-homeassistant`:
 

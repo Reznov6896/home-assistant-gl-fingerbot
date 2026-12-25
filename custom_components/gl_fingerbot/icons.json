@@ -1,6 +1,12 @@
 {
   "entity": {
     "button": {
+      "light_press": {
+        "default": "mdi:gesture-tap"
+      },
+      "firm_press": {
+        "default": "mdi:gesture-double-tap"
+      },
       "return": {
         "default": "mdi:undo-variant"
       }
@@ -18,8 +24,7 @@
         "default": "mdi:check-circle-outline",
         "state": {
           "failed": "mdi:alert-circle-outline",
-          "partial": "mdi:alert-circle-check-outline",
-          "ignored": "mdi:debug-step-over"
+          "partial": "mdi:alert-circle-check-outline"
         }
       }
     }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0
+
+- The battery is measured before it's read. The Fingerbot repeats its last measure until it's asked for a new one: mine showed 100 for five days, then 0, and it was at 69.
+- A press asked while another one is running now waits for its turn. It used to be ignored, so `ignored` is gone from Last press result.
+- Hold time goes up to 60 seconds, like on the KVM.
+- Light press (90°) and Firm press (120°) buttons, off by default.
+- Hold down gives an error if the Fingerbot kept a larger angle than the one in the options.
+- A script stopped before the first press is confirmed gives `failed`. It used to leave the result of the press before.
+
 ## 0.3.0
 
 - A new install starts at 75 degrees, it was 90. An existing one keeps its angle, also if you never opened its options.

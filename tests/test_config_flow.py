@@ -114,10 +114,17 @@ async def test_options_flow_from_0_1_0(hass: HomeAssistant) -> None:
 
 @pytest.mark.parametrize(
     "bad",
-    [{"angle": 121}, {"angle": 14}, {"presses": 6}, {"hold_time": 50}, {"interval": 100}],
+    [
+        {"angle": 121},
+        {"angle": 14},
+        {"presses": 6},
+        {"hold_time": 50},
+        {"hold_time": 60001},
+        {"interval": 100},
+    ],
 )
 async def test_options_limits(hass: HomeAssistant, bad: dict) -> None:
-    """Never past the KVM's firm press (120 degrees), at most 5 presses."""
+    """Never past the KVM's firm press (120 degrees) or its 60 s, at most 5 presses."""
     entry = MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={CONF_ADDRESS: ADDRESS})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)

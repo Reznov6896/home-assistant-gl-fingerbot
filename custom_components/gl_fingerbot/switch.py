@@ -9,7 +9,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from . import CMD_HOLD, CMD_RELEASE, Fingerbot, FingerbotConfigEntry
+from . import CMD_RELEASE, Fingerbot, FingerbotConfigEntry
 
 
 async def async_setup_entry(
@@ -52,7 +52,7 @@ class FingerbotHoldSwitch(CoordinatorEntity[Fingerbot], SwitchEntity, RestoreEnt
         return self.coordinator.held
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_send(CMD_HOLD)
+        await self.coordinator.async_hold()
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_send(CMD_RELEASE)
+        await self.coordinator.async_finger_up(CMD_RELEASE)

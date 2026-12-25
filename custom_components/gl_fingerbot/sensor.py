@@ -14,14 +14,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from homeassistant.util import dt as dt_util
 
-from . import (
-    RESULT_FAILED,
-    RESULT_IGNORED,
-    RESULT_OK,
-    RESULT_PARTIAL,
-    Fingerbot,
-    FingerbotConfigEntry,
-)
+from . import RESULT_FAILED, RESULT_OK, RESULT_PARTIAL, Fingerbot, FingerbotConfigEntry
 
 
 async def async_setup_entry(
@@ -51,7 +44,7 @@ class _FingerbotSensor(CoordinatorEntity[Fingerbot], SensorEntity):
 
 
 class FingerbotBattery(_FingerbotSensor):
-    """Read every 12 h and after each press."""
+    """Measured every 12 h and after each press (of up to 5 s)."""
 
     _attr_device_class = SensorDeviceClass.BATTERY
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -96,11 +89,11 @@ class FingerbotLastPress(_FingerbotPressSensor):
 
 
 class FingerbotLastResult(_FingerbotPressSensor):
-    """Result of the last press: ok, partial, failed, or ignored (one already running)."""
+    """Result of the last press: ok, partial or failed."""
 
     _attr_translation_key = "last_result"
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = [RESULT_OK, RESULT_PARTIAL, RESULT_FAILED, RESULT_IGNORED]
+    _attr_options = [RESULT_OK, RESULT_PARTIAL, RESULT_FAILED]
 
     def __init__(self, bot: Fingerbot) -> None:
         super().__init__(bot, "last_result")

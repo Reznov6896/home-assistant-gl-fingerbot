@@ -25,6 +25,8 @@ from . import (
     DEFAULT_INTERVAL,
     DEFAULT_PRESSES,
     DOMAIN,
+    HOLD_TIME_MAX,
+    HOLD_TIME_MIN,
     options_angle,
 )
 
@@ -122,7 +124,7 @@ class FingerbotOptionsFlow(OptionsFlow):
                     vol.Required(
                         CONF_HOLD_TIME,
                         default=options.get(CONF_HOLD_TIME, DEFAULT_HOLD_TIME),
-                    ): _number(100, 10000, "ms"),
+                    ): _number(HOLD_TIME_MIN, HOLD_TIME_MAX, "ms"),
                     vol.Required(
                         CONF_PRESSES,
                         default=options.get(CONF_PRESSES, DEFAULT_PRESSES),

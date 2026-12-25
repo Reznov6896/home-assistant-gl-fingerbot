@@ -28,6 +28,12 @@
       "press": {
         "name": "Appuyer"
       },
+      "light_press": {
+        "name": "Appui léger (90°)"
+      },
+      "firm_press": {
+        "name": "Appui fort (120°)"
+      },
       "return": {
         "name": "Ramener le doigt"
       }
@@ -46,8 +52,7 @@
         "state": {
           "ok": "Réussi",
           "partial": "Partiel",
-          "failed": "Échec",
-          "ignored": "Ignoré (un appui était en cours)"
+          "failed": "Échec"
         }
       },
       "signal": {
@@ -64,6 +69,9 @@
     },
     "partial": {
       "message": "{name} : {done} appui(s) confirmé(s) sur {presses}, puis erreur Bluetooth ({error})."
+    },
+    "hold_angle": {
+      "message": "{name} : l'angle gardé par le Fingerbot ({kept}°) dépasse celui des options ({angle}°). Appuyez une fois avec « Appuyer », puis réessayez."
     }
   },
   "options": {
@@ -78,7 +86,7 @@
         },
         "data_description": {
           "angle": "De 15 à 120 degrés. « Rester appuyé » reprend l'angle du dernier appui.",
-          "hold_time": "Temps pendant lequel le doigt reste sur le bouton.",
+          "hold_time": "De 0,1 à 60 secondes. Temps pendant lequel le doigt reste sur le bouton.",
           "presses": "De 1 à 5, l'un après l'autre.",
           "interval": "Entre le moment où le doigt est remonté et l'appui suivant."
         }

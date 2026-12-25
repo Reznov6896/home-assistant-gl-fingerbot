@@ -37,6 +37,9 @@ class FakeClient:
         self.writes: list[bytes] = []
         self.write_times: list[float] = []
         self.battery = 87
+        self.last_measure = 0  # what a read gives until the battery is measured again
+        self.kept = (800, 500, 803)  # push, hold, pull
+        self.measured_at: list[float] = []
         self.write_error: Exception | None = None
         self.fail_from = 0  # how many writes go through before write_error
         self.read_error: Exception | None = None
@@ -45,18 +48,24 @@ class FakeClient:
         self.disconnected = False
 
     async def write_gatt_char(self, char, data, response=True) -> None:
+        if data == b"\x0a":
+            self.last_measure = self.battery
+            self.measured_at.append(time.monotonic())
+            return
         self.writing.set()
         if self.gate is not None:
             await self.gate.wait()
         if self.write_error is not None and len(self.writes) >= self.fail_from:
             raise self.write_error
         self.writes.append(bytes(data))
+        if data[0] == 0x03:
+            self.kept = struct.unpack("<3H", data[2:])
         self.write_times.append(time.monotonic())
 
     async def read_gatt_char(self, char) -> bytes:
         if self.read_error is not None:
             raise self.read_error
-        return struct.pack("<6H", self.battery, 700, 500, 703, 0, 0)
+        return struct.pack("<6H", self.last_measure, *self.kept, 0, 0)
 
     async def disconnect(self) -> None:
         self.disconnected = True
@@ -98,6 +107,12 @@ def bluetooth_on(enable_bluetooth: None):
     Discovery is tested by starting the flow directly.
     """
     with patch("homeassistant.components.bluetooth.manager.discovery_flow.async_create_flow"):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def no_battery_delay():
+    with patch("custom_components.gl_fingerbot.BATTERY_DELAY", 0, create=True):
         yield
 
 
