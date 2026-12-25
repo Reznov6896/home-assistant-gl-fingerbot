@@ -2,16 +2,21 @@
 
 import asyncio
 from itertools import pairwise
+from pathlib import Path
+import re
 
 from bleak.exc import BleakError
 import pytest
-from pytest_homeassistant.common import mock_restore_cache
+from pytest_homeassistant.common import async_mock_service, mock_restore_cache
+import yaml
 
+from custom_components.gl_fingerbot import RESULT_FAILED, RESULT_IGNORED, RESULT_OK, RESULT_PARTIAL
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
 
 from .conftest import (
     BATTERY,
@@ -25,6 +30,7 @@ from .conftest import (
     setup_bot,
 )
 
+README = (Path(__file__).parents[1] / "README.md").read_text(encoding="utf-8")
 PRESS_75 = bytes.fromhex("0300bc02f401bf02")  # 700, 500, 703 ms
 
 
@@ -247,3 +253,33 @@ async def test_disconnect_that_never_ends(hass: HomeAssistant, ble, client, monk
         await press(hass)
         await press(hass)
     assert len(client.writes) == 2
+
+
+@pytest.mark.parametrize("fails", [False, True])
+async def test_automation_of_the_readme(
+    hass: HomeAssistant, ble, client, tmp_path, fails
+) -> None:
+    """The example presses with the real entity IDs, and tells when the press isn't confirmed."""
+    hass.config.config_dir = str(tmp_path)  # automation makes its blueprints folder there
+    await setup_bot(hass, {"angle": 75, "hold_time": 500})
+    example = re.search(r"```yaml\n(alias: .*?)```", README, re.DOTALL)[1]
+    example = example.replace("desk_pc", "test_bot")
+    ids = set(re.findall(r"\b(?:button|sensor|switch)\.test_bot_\w+", example))
+    assert ids == {PRESS, LAST_RESULT}
+    assert all(hass.states.get(entity_id) for entity_id in ids)
+    notes = async_mock_service(hass, "persistent_notification", "create")
+    config = yaml.safe_load(example) | {"id": "example"}
+    assert await async_setup_component(hass, "automation", {"automation": config})
+    client.write_error = BleakError("link lost") if fails else None
+    target = {"entity_id": "automation.desk_pc_power_on_in_the_morning"}
+    await hass.services.async_call("automation", "trigger", target, blocking=True)
+    await hass.async_block_till_done()
+    await hass.services.async_call("automation", "turn_off", target, blocking=True)
+    assert client.writes == ([] if fails else [PRESS_75])
+    assert [n.data["message"] for n in notes] == (["Press not confirmed: failed"] if fails else [])
+
+
+def test_readme_names_every_result() -> None:
+    """The values an automation can compare to are the ones of the sensor."""
+    listed = re.findall(r"`(\w+)`", re.search(r"^The result is (.*?)\.", README, re.MULTILINE)[1])
+    assert listed == [RESULT_OK, RESULT_FAILED, RESULT_PARTIAL, RESULT_IGNORED]

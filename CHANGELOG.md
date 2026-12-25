@@ -6,6 +6,7 @@
 - Last press result has a new value, `partial` (Partly done): several presses were asked and the Bluetooth link dropped after the first ones. It used to say `failed` and Last press didn't move, so pressing again meant one press too many. The error now says how many presses were confirmed.
 - A script stopped between two presses gives `partial` too. Before, the presses already done were lost.
 - A Bluetooth disconnect that never ends no longer blocks the next presses.
+- README: an automation to copy, and the USB receiver step comes first.
 - If you have an automation that waits for `failed`, add `partial` to it. With a single press nothing changes.
 
 ## 0.2.0

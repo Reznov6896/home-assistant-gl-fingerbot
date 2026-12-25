@@ -2,7 +2,7 @@
 
 A Home Assistant custom integration for the GL.iNet Fingerbot (FGB-01): it drives the Fingerbot over plain Bluetooth LE, without the GL.iNet Comet KVM, through the Bluetooth adapter Home Assistant already uses.
 
-GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with their KVM. The "pairing" is stored in the USB receiver, not in the Fingerbot: the KVM's own `fingerbot` script writes the Fingerbot address into the receiver with a vendor HCI command. The Fingerbot itself accepts a connection without pairing. It was only tried with one adapter, a TP-Link UB500.
+GL.iNet sells the Fingerbot as a Comet KVM accessory, and their [user guide](https://docs.gl-inet.com/kvm/en/user_guide/gl-fgb-01/) says it can currently only be used with a GL.iNet KVM. The "pairing" is stored in the USB receiver, not in the Fingerbot: the KVM's own `fingerbot` script writes the Fingerbot address into the receiver with a vendor HCI command. The Fingerbot itself accepts a connection without pairing. It was only tried with one adapter, a TP-Link UB500. Bluetooth proxies (ESPHome) haven't been tried.
 
 ## What you get
 
@@ -31,9 +31,41 @@ Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on e
 
 ## Install
 
-Add this repo to HACS as a custom repository (type Integration), or copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/`, then restart. It needs Home Assistant 2026.12 or newer and the Bluetooth integration working. The Fingerbot should show up as discovered (or go to Settings > Devices & services > Add integration > GL.iNet Fingerbot), give it a name and that's it.
+It needs Home Assistant 2026.12 or newer and the Bluetooth integration working.
 
-Unplug the GL.iNet USB receiver from the KVM first. When the KVM is connected to the Fingerbot, the Fingerbot stops advertising and Home Assistant can't see it.
+1. If you use the Fingerbot with the KVM, unplug its USB receiver from the KVM. While the KVM is connected to the Fingerbot, the Fingerbot stops advertising and Home Assistant can't see it.
+2. Add this repo to HACS as a custom repository (type Integration), or copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/`.
+3. Restart Home Assistant.
+4. The Fingerbot should show up as discovered (or go to Settings > Devices & services > Add integration > GL.iNet Fingerbot), give it a name and that's it.
+
+## Use it in an automation
+
+With a Fingerbot named `Desk PC`, this presses at 8:00 and leaves a notification if the press isn't confirmed:
+
+```yaml
+alias: Desk PC, power on in the morning
+triggers:
+  - trigger: time
+    at: "08:00:00"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.desk_pc_press
+    continue_on_error: true   # go on to the check below
+  - if:
+      - condition: not
+        conditions:
+          - condition: state
+            entity_id: sensor.desk_pc_last_press_result
+            state: ok
+    then:
+      - action: persistent_notification.create
+        data:
+          title: Fingerbot
+          message: "Press not confirmed: {{ states('sensor.desk_pc_last_press_result') }}"
+```
+
+The result is `ok`, `failed`, `partial` or `ignored`. Don't press again by itself on `failed`: the press can have happened with only the reply lost, and a second one could turn the PC off. These are the English entity IDs, Home Assistant makes them in its own language, so copy yours from the device page.
 
 ## Delay
 
