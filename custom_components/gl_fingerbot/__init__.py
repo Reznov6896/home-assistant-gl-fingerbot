@@ -38,7 +38,8 @@ CONF_HOLD_TIME = "hold_time"
 CONF_PRESSES = "presses"
 CONF_INTERVAL = "interval"
 CONF_PUSH_TIME = "push_time"  # 0.1.0 stored the push time itself; still read
-DEFAULT_ANGLE = 90
+DEFAULT_ANGLE = 75  # written in the options of a new install
+OLD_DEFAULT_ANGLE = 90  # up to 0.2.0: an install without a saved angle keeps it
 DEFAULT_HOLD_TIME = 500
 DEFAULT_PRESSES = 1
 DEFAULT_INTERVAL = 1000
@@ -74,7 +75,7 @@ def options_angle(options: dict) -> int:
         return int(options[CONF_ANGLE])
     if CONF_PUSH_TIME in options:
         return ms_to_angle(int(options[CONF_PUSH_TIME]))
-    return DEFAULT_ANGLE
+    return OLD_DEFAULT_ANGLE
 
 
 def press_command(options: dict) -> bytes:

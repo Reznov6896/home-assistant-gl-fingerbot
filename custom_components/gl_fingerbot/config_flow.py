@@ -20,6 +20,7 @@ from . import (
     CONF_HOLD_TIME,
     CONF_INTERVAL,
     CONF_PRESSES,
+    DEFAULT_ANGLE,
     DEFAULT_HOLD_TIME,
     DEFAULT_INTERVAL,
     DEFAULT_PRESSES,
@@ -78,7 +79,9 @@ class FingerbotConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             if name := user_input[CONF_NAME].strip():
                 return self.async_create_entry(
-                    title=name, data={CONF_ADDRESS: self._address}
+                    title=name,
+                    data={CONF_ADDRESS: self._address},
+                    options={CONF_ANGLE: DEFAULT_ANGLE},
                 )
             errors[CONF_NAME] = "empty_name"
         return self.async_show_form(

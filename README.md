@@ -1,8 +1,8 @@
 # GL.iNet Fingerbot (FGB-01) for Home Assistant, over Bluetooth without the KVM
 
-A Home Assistant custom integration for the GL.iNet Fingerbot (FGB-01): it drives the Fingerbot over plain Bluetooth LE, without the GL.iNet Comet KVM, with any Bluetooth adapter Home Assistant already uses.
+A Home Assistant custom integration for the GL.iNet Fingerbot (FGB-01): it drives the Fingerbot over plain Bluetooth LE, without the GL.iNet Comet KVM, through the Bluetooth adapter Home Assistant already uses.
 
-GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with their KVM. The "pairing" is stored in the USB receiver, not in the Fingerbot: the KVM's own `fingerbot` script writes the Fingerbot address into the receiver with a vendor HCI command. The Fingerbot itself accepts a connection from any adapter.
+GL.iNet sells the Fingerbot as a Comet KVM accessory and says it only works with their KVM. The "pairing" is stored in the USB receiver, not in the Fingerbot: the KVM's own `fingerbot` script writes the Fingerbot address into the receiver with a vendor HCI command. The Fingerbot itself accepts a connection without pairing. It was only tried with one adapter, a TP-Link UB500.
 
 ## What you get
 
@@ -22,7 +22,7 @@ Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on e
 
 | Option | Range | Default |
 | --- | --- | --- |
-| Angle (approximate, see [below](#angle)) | 15 to 120 degrees | 90 |
+| Angle (approximate, see [below](#angle)) | 15 to 120 degrees | 75 |
 | Hold time | 100 to 10000 ms | 500 |
 | Number of presses | 1 to 5 | 1 |
 | Pause between presses | 300 to 5000 ms | 1000 |
@@ -45,7 +45,7 @@ A second press while the first one is still running is ignored, so a double tap 
 
 There is no force setting. The push time decides how far the arm turns. The KVM only offers two levels, "Lightly Press" (push 800 ms) and "Firmly Press" (1000 ms), and GL.iNet's product pictures give 90 and 120 degrees for them. The integration draws a straight line through those two points (push ms = (angle + 30) / 0.15), so 75 degrees is 700 ms. That assumes the motor turns at a constant speed. The real angle hasn't been measured, so treat the number as approximate and adjust it.
 
-Start low. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked. At 120 it pushed hard enough to risk knocking the Fingerbot off its mount.
+Start low: a new install is set to 75 degrees, below the KVM's light press. On a button flush with the base, 65 and 67 degrees didn't reach it, 70 didn't press it all the way and 75 worked. At 120 it pushed hard enough to risk knocking the Fingerbot off its mount.
 
 Every press sends the angle and hold time, with pull = push + 3 ms like the KVM does, so they don't depend on what the Fingerbot kept. Several presses run on one connection: the integration waits for the whole movement (down, hold, up) plus the pause before sending the next one.
 

@@ -2,6 +2,7 @@
 
 ## 0.3.0
 
+- A new install starts at 75 degrees, it was 90. An existing one keeps its angle, also if you never opened its options.
 - Last press result has a new value, `partial` (Partly done): several presses were asked and the Bluetooth link dropped after the first ones. It used to say `failed` and Last press didn't move, so pressing again meant one press too many. The error now says how many presses were confirmed.
 - A script stopped between two presses gives `partial` too. Before, the presses already done were lost.
 - A Bluetooth disconnect that never ends no longer blocks the next presses.

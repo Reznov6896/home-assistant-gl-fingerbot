@@ -22,7 +22,7 @@ def test_angle_to_ms(angle: int, push_ms: int) -> None:
 
 
 def test_options_angle() -> None:
-    assert options_angle({}) == 90
+    assert options_angle({}) == 90  # installed before 0.3.0, options never saved
     assert options_angle({"angle": 75}) == 75
     # 0.1.0 saved the push time itself.
     assert options_angle({"push_time": 700}) == 75

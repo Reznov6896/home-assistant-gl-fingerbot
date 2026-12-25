@@ -32,6 +32,10 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     assert result["title"] == "Test bot"
     assert result["data"] == {CONF_ADDRESS: ADDRESS}
     assert result["result"].unique_id == ADDRESS
+    # A new install starts at 75 degrees, and the options show it.
+    assert result["options"] == {"angle": 75}
+    options = await hass.config_entries.options.async_init(result["result"].entry_id)
+    assert _defaults(options) == {"angle": 75, "hold_time": 500, "presses": 1, "interval": 1000}
 
 
 async def test_empty_name_refused(hass: HomeAssistant) -> None:
@@ -78,6 +82,7 @@ def _defaults(result) -> dict:
 
 
 async def test_options_flow(hass: HomeAssistant) -> None:
+    """An install made before 0.3.0 without saved options keeps its 90 degrees."""
     entry = MockConfigEntry(domain=DOMAIN, unique_id=ADDRESS, data={CONF_ADDRESS: ADDRESS})
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
