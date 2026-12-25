@@ -52,6 +52,8 @@ HOLD_TIME_MIN, HOLD_TIME_MAX = 100, 60000  # ms, the KVM's own range
 MANUFACTURER_ID = 0xFFFF  # advertised firmware version, 3 bytes
 GATT_TIMEOUT = 10  # seconds for a write, a read or a disconnect: a stuck link can't hold the lock
 BATTERY_DELAY = 1  # seconds between asking for a measure and reading it (0.5 is enough)
+PRESS_MAX_WAIT = 120  # seconds: a press or a hold that waited longer for its turn is dropped
+FINGER_UP_TIME = 1  # seconds for the finger to come back from the largest angle
 BATTERY_MAX_WAIT = 5  # after a longer press, don't stay connected just for the battery
 PLATFORMS = [Platform.BUTTON, Platform.SENSOR, Platform.SWITCH]
 
@@ -62,6 +64,10 @@ RESULT_PARTIAL = "partial"  # several presses asked, only the first ones acknowl
 _LOGGER = logging.getLogger(__name__)
 
 type FingerbotConfigEntry = ConfigEntry[Fingerbot]
+
+
+class PressDropped(HomeAssistantError):
+    """Not done, on purpose: the finger was brought back or the entry unloaded meanwhile."""
 
 
 def angle_to_ms(angle: int) -> int:
@@ -109,6 +115,7 @@ class Fingerbot(DataUpdateCoordinator[int]):
         self._lock = asyncio.Lock()  # one connection at a time
         self._press_lock = asyncio.Lock()  # one movement at a time, in the order asked
         self._finger_back = 0.0  # loop time when the last press is over
+        self._drop = asyncio.Event()  # set, then replaced, to drop what was asked so far
         self._hold_asked: object | None = None
         self.held = False  # assumed: the bot can't tell whether its finger is down
         self.last_press: datetime | None = None
@@ -193,7 +200,7 @@ class Fingerbot(DataUpdateCoordinator[int]):
             await self._write(client, CMD_BATTERY)
             await asyncio.sleep(BATTERY_DELAY)
             state = await self._read(client)
-        except BLEAK_RETRY_EXCEPTIONS as err:
+        except Exception as err:  # a press that was done must not end in an error
             _LOGGER.warning(
                 "%s: battery read failed: %s", self.name, str(err) or type(err).__name__
             )
@@ -202,6 +209,35 @@ class Fingerbot(DataUpdateCoordinator[int]):
 
     async def _wait_finger_back(self) -> None:
         await asyncio.sleep(max(0, self._finger_back - self.hass.loop.time()))
+
+    async def _pause(self, delay: float, drop: asyncio.Event) -> None:
+        """Wait, but give up as soon as the press is dropped."""
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(max(0, delay)):
+                await drop.wait()
+        if drop.is_set():
+            raise PressDropped(
+                translation_domain=DOMAIN,
+                translation_key="dropped",
+                translation_placeholders={"name": self.name},
+            )
+
+    @contextlib.asynccontextmanager
+    async def _turn(self) -> AsyncIterator[asyncio.Event]:
+        """Wait for the movements asked before; raises if dropped or if it took too long."""
+        drop = self._drop
+        asked = self.hass.loop.time()
+        async with self._press_lock:
+            await self._pause(self._finger_back - self.hass.loop.time(), drop)
+            if self.hass.loop.time() - asked > PRESS_MAX_WAIT:
+                raise self._error("too_late")
+            yield drop
+
+    @callback
+    def async_drop_presses(self) -> None:
+        """Drop the presses and holds asked so far: those waiting, and the rest of a series."""
+        self._drop.set()
+        self._drop = asyncio.Event()
 
     async def _disconnect(self, client: BleakClientWithServiceCache) -> None:
         try:
@@ -226,33 +262,29 @@ class Fingerbot(DataUpdateCoordinator[int]):
 
     def _set_result(self, result: str) -> None:
         self.last_result = result
-        if result != RESULT_FAILED:
-            self.last_press = dt_util.utcnow()
         self.async_update_listeners()
 
     async def async_press(self, angle: int | None = None) -> None:
         """Press (once, or as many times as set in the options, on one connection).
 
-        Asked while another press is running, it waits for its turn.
+        Asked while another press is running, it waits for its turn (PRESS_MAX_WAIT at most).
         Once a press is acknowledged, a failed battery read or disconnect no longer
         raises: it must not report a press that did happen (double press).
         A failed write may still have pressed (lost acknowledgement): BLE can't tell.
         """
-        async with self._press_lock:
-            await self._wait_finger_back()
-            options = self.config_entry.options
-            command = press_command(options, angle)
-            presses = int(options.get(CONF_PRESSES, DEFAULT_PRESSES))
-            interval = int(options.get(CONF_INTERVAL, DEFAULT_INTERVAL)) / 1000
-            movement = sum(struct.unpack("<3H", command[2:])) / 1000  # down, hold, up
-            done = 0
-            battery = None
-            result = RESULT_FAILED
-            try:
+        done = 0
+        battery = None
+        result = RESULT_FAILED
+        try:
+            async with self._turn() as drop:
+                options = self.config_entry.options
+                command = press_command(options, angle)
+                presses = int(options.get(CONF_PRESSES, DEFAULT_PRESSES))
+                interval = int(options.get(CONF_INTERVAL, DEFAULT_INTERVAL)) / 1000
+                movement = sum(struct.unpack("<3H", command[2:])) / 1000  # down, hold, up
                 async with self._connection() as client:
                     for index in range(presses):
-                        if index:
-                            await asyncio.sleep(movement + interval)
+                        await self._pause(movement + interval if index else 0, drop)
                         try:
                             await self._write(client, command)
                         except BLEAK_RETRY_EXCEPTIONS as err:
@@ -264,22 +296,19 @@ class Fingerbot(DataUpdateCoordinator[int]):
                         finally:
                             self._finger_back = self.hass.loop.time() + movement
                         done += 1
+                        self.held = False  # a press ends with the finger back up
+                        self.last_press = dt_util.utcnow()
                     result = RESULT_OK
-                    self._press_done(result)
+                    self._set_result(result)
                     if movement <= BATTERY_MAX_WAIT:
                         await self._wait_finger_back()
                         battery = await self._read_battery(client)
-            finally:
-                # Failed or cancelled (a script that was stopped): what was done still counts.
-                if result != RESULT_OK:
-                    self._press_done(RESULT_PARTIAL if done else RESULT_FAILED)
+        finally:
+            # Failed, dropped or cancelled (a script that was stopped): what was done still counts.
+            if result != RESULT_OK:
+                self._set_result(RESULT_PARTIAL if done else RESULT_FAILED)
         if battery is not None:
             self.async_set_updated_data(battery)
-
-    def _press_done(self, result: str) -> None:
-        if result != RESULT_FAILED:
-            self.held = False  # a press ends with the finger back up
-        self._set_result(result)
 
     async def async_hold(self) -> None:
         """Press and stay down, at the angle the bot kept (that of its last press).
@@ -288,34 +317,41 @@ class Fingerbot(DataUpdateCoordinator[int]):
         larger than the one set in the options, e.g. after a firm press.
         """
         self._hold_asked = asked = object()
-        async with self._press_lock:
-            await self._wait_finger_back()
-            if self._hold_asked is not asked:
-                return  # released while it was waiting
-            async with self._connection() as client:
-                try:
-                    kept = await self._read(client)
-                    limit = angle_to_ms(options_angle(self.config_entry.options))
-                    if len(kept) > 1 and kept[1] > limit:
-                        raise self._error(
-                            "hold_angle",
-                            kept=str(ms_to_angle(kept[1])),
-                            angle=str(ms_to_angle(limit)),
-                        )
-                    await self._write(client, CMD_HOLD)
-                except BLEAK_RETRY_EXCEPTIONS as err:
-                    raise self._error("ble_error", err) from err
+        # Released while it was waiting: nothing to report.
+        with contextlib.suppress(PressDropped):
+            async with self._turn() as drop:
+                if self._hold_asked is not asked:
+                    return  # asked again meanwhile
+                await self._hold(drop)
+
+    async def _hold(self, drop: asyncio.Event) -> None:
+        async with self._connection() as client:
+            try:
+                kept = await self._read(client)
+                limit = angle_to_ms(options_angle(self.config_entry.options))
+                if len(kept) > 1 and kept[1] > limit:
+                    raise self._error(
+                        "hold_angle",
+                        kept=str(ms_to_angle(kept[1])),
+                        angle=str(ms_to_angle(limit)),
+                    )
+                await self._pause(0, drop)
+                await self._write(client, CMD_HOLD)
+            except BLEAK_RETRY_EXCEPTIONS as err:
+                raise self._error("ble_error", err) from err
+            # Before the disconnect: if that one is cancelled, the finger is down anyway.
             self.held = True
-        self.async_update_listeners()
+            self.async_update_listeners()
 
     async def async_finger_up(self, command: bytes) -> None:
-        """Release or return: doesn't wait for a running press, only for the connection."""
-        self._hold_asked = None
+        """Release or return: stops a series, drops the presses waiting, then connects."""
+        self.async_drop_presses()
         async with self._connection() as client:
             try:
                 await self._write(client, command)
             except BLEAK_RETRY_EXCEPTIONS as err:
                 raise self._error("ble_error", err) from err
+            self._finger_back = self.hass.loop.time() + FINGER_UP_TIME
         self.held = False
         self.async_update_listeners()
 
@@ -350,4 +386,6 @@ async def _first_refresh(bot: Fingerbot) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: FingerbotConfigEntry) -> bool:
     """Unload a Fingerbot."""
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if unloaded := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        entry.runtime_data.async_drop_presses()  # none may press once unloaded
+    return unloaded

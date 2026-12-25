@@ -1,12 +1,13 @@
 # Changelog
 
-## 0.4.0
+## 0.4.1
 
-- The battery is measured before it's read. The Fingerbot repeats its last measure until it's asked for a new one: mine showed 100 for five days, then 0, and it was at 69.
-- A press asked while another one is running now waits for its turn. It used to be ignored, so `ignored` is gone from Last press result.
+- The battery is measured before it's read. The Fingerbot repeats its last measure until it's asked for a new one, so the sensor could stay at 100 for days, or drop to 0 with a battery that was fine.
+- A press asked while another one is running now waits for its turn, up to 2 minutes. It used to be ignored, so `ignored` is gone from Last press result.
 - Hold time goes up to 60 seconds, like on the KVM.
 - Light press (90°) and Firm press (120°) buttons, off by default.
 - Hold down gives an error if the Fingerbot kept a larger angle than the one in the options.
+- Turning Hold down off or Bring the finger back stops a series and drops the presses waiting. Reloading the integration does too.
 - A script stopped before the first press is confirmed gives `failed`. It used to leave the result of the press before.
 
 ## 0.3.0

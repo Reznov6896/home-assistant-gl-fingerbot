@@ -70,6 +70,12 @@
     "partial": {
       "message": "{name}: only {done} of {presses} presses confirmed, then a Bluetooth error ({error})."
     },
+    "dropped": {
+      "message": "{name}: this press was dropped, the finger was brought back or the integration reloaded meanwhile."
+    },
+    "too_late": {
+      "message": "{name}: this press waited more than 2 minutes for its turn, so it was dropped."
+    },
     "hold_angle": {
       "message": "{name}: the Fingerbot kept a larger angle ({kept}°) than the one in the options ({angle}°). Press once with Press, then try again."
     }
