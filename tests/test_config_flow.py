@@ -12,6 +12,7 @@ from homeassistant.data_entry_flow import FlowResultType, InvalidData
 from .conftest import ADDRESS, advertise, service_info
 
 OTHER = "11:22:33:44:55:66"
+REST = {"presses": 1, "interval": 1000, "keep_connected": False}
 
 
 async def test_user_flow(hass: HomeAssistant) -> None:
@@ -35,7 +36,7 @@ async def test_user_flow(hass: HomeAssistant) -> None:
     # A new install starts at 75 degrees, and the options show it.
     assert result["options"] == {"angle": 75}
     options = await hass.config_entries.options.async_init(result["result"].entry_id)
-    assert _defaults(options) == {"angle": 75, "hold_time": 500, "presses": 1, "interval": 1000}
+    assert _defaults(options) == {"angle": 75, "hold_time": 500, **REST}
 
 
 async def test_empty_name_refused(hass: HomeAssistant) -> None:
@@ -87,14 +88,22 @@ async def test_options_flow(hass: HomeAssistant) -> None:
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
-    assert _defaults(result) == {"angle": 90, "hold_time": 500, "presses": 1, "interval": 1000}
+    assert _defaults(result) == {"angle": 90, "hold_time": 500, **REST}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {"angle": 75.0, "hold_time": 500.0, "presses": 2.0, "interval": 1500.0},
+        {
+            "angle": 75.0,
+            "hold_time": 500.0,
+            "presses": 2.0,
+            "interval": 1500.0,
+            "keep_connected": True,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {"angle": 75, "hold_time": 500, "presses": 2, "interval": 1500}
-    assert all(type(value) is int for value in entry.options.values())
+    options = dict(entry.options)
+    assert options.pop("keep_connected") is True
+    assert options == {"angle": 75, "hold_time": 500, "presses": 2, "interval": 1500}
+    assert all(type(value) is int for value in options.values())
 
 
 async def test_options_flow_from_0_1_0(hass: HomeAssistant) -> None:
@@ -107,9 +116,9 @@ async def test_options_flow_from_0_1_0(hass: HomeAssistant) -> None:
     )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
-    assert _defaults(result) == {"angle": 75, "hold_time": 400, "presses": 1, "interval": 1000}
+    assert _defaults(result) == {"angle": 75, "hold_time": 400, **REST}
     await hass.config_entries.options.async_configure(result["flow_id"], _defaults(result))
-    assert entry.options == {"angle": 75, "hold_time": 400, "presses": 1, "interval": 1000}
+    assert entry.options == {"angle": 75, "hold_time": 400, **REST}
 
 
 @pytest.mark.parametrize(

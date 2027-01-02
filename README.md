@@ -10,7 +10,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory, and their [user guide](htt
 - Light press (90°) and Firm press (120°) (buttons, off by default): the two presses of the KVM, whatever the angle in the options. The hold time and the number of presses still come from the options. The firm one can knock a badly stuck Fingerbot off its mount.
 - Hold down (switch): pushes and stays down until you turn it off.
 - Bring the finger back (button, under Configuration): sends the Fingerbot's own "return" command, in case the finger ever stays down.
-- Battery (sensor): measured every 12 hours and after each press (not after a press of more than 5 seconds). If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
+- Battery (sensor): measured every 12 hours and after each press (not after a press of more than 5 seconds, going down and up included). If the Fingerbot doesn't answer, it tries again every 30 minutes and shows unavailable meanwhile.
 - Last press (sensor): time of the last press the Fingerbot acknowledged, kept across restarts.
 - Last press result (sensor): Done, Failed, or Partly done when several presses were asked and only the first ones were done (Bluetooth link dropped, script stopped).
 - Bluetooth signal (sensor, off by default): signal strength of the last advertisement, about every 10.7 seconds.
@@ -19,7 +19,7 @@ GL.iNet sells the Fingerbot as a Comet KVM accessory, and their [user guide](htt
 
 ## Options
 
-Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on every press, no reload needed.
+Settings > Devices & services > GL.iNet Fingerbot > Configure. They apply right away, no reload needed.
 
 | Option | Range | Default |
 | --- | --- | --- |
@@ -27,14 +27,15 @@ Settings > Devices & services > GL.iNet Fingerbot > Configure. They're read on e
 | Hold time | 100 to 60000 ms | 500 |
 | Number of presses | 1 to 5 | 1 |
 | Pause between presses | 300 to 5000 ms | 1000 |
+| Keep the connection open (see [below](#keeping-the-connection-open)) | on or off | off |
 
-![Options (French UI)](images/options.png)
+![The options of the Fingerbot in Home Assistant, with Keep the connection open at the bottom](images/options.png)
 
 ## Install
 
 It needs Home Assistant 2026.12 or newer and the Bluetooth integration working.
 
-1. If you use the Fingerbot with the KVM, unplug its USB receiver from the KVM. While the KVM is connected to the Fingerbot, the Fingerbot stops advertising and Home Assistant can't see it.
+1. If you use the Fingerbot with the KVM, unplug its USB receiver from the KVM. While the KVM is connected to it, Home Assistant may not find it.
 2. Add this repo to HACS as a custom repository (type Integration), or copy `custom_components/gl_fingerbot` into your Home Assistant `config/custom_components/`.
 3. Restart Home Assistant.
 4. The Fingerbot should show up as discovered (or go to Settings > Devices & services > Add integration > GL.iNet Fingerbot), give it a name and that's it.
@@ -70,9 +71,18 @@ The result is `ok`, `failed` or `partial`. Don't press again by itself on `faile
 
 ## Delay
 
-A press takes about 3 seconds right after the Fingerbot was used, and up to ~15 seconds otherwise. It only advertises every ~10.7 s to save its CR2 battery, so Home Assistant has to wait for it before connecting. The integration connects on demand and doesn't keep the link open. If the Fingerbot is out of range, it can take about a minute before the error shows up.
+The Fingerbot only advertises every ~10.7 s to save its CR2 battery. By default the integration connects on demand, so it has to wait for that before each press. With Keep the connection open turned on, the link is already there.
 
-Presses asked while one is running wait for their turn, so a double tap presses twice. Each one needs its own connection, which can add up to ~15 seconds. One that waited more than 2 minutes is dropped with an error. Turning Hold down off, or Bring the finger back, stops a series after the press under way and drops the presses waiting. If Home Assistant shows an error, look before pressing again: the press can have happened with only the reply lost.
+Time between the press in Home Assistant and the confirmation by the Fingerbot, on the one tested:
+
+| Keep the connection open | Presses | Median | Shortest and longest |
+| --- | --- | --- | --- |
+| off | 20 | 10.2 s | 1.5 s, 15.7 s |
+| on | 19 | 0.5 s | 0.3 s, 0.9 s |
+
+If the Fingerbot is out of range, it can take about a minute before the error shows up.
+
+Presses asked while one is running wait for their turn, so a double tap presses twice. Each one needs its own connection, which can add up to ~15 seconds (not when the connection is kept open). One that waited more than 2 minutes is dropped with an error. Turning Hold down off, or Bring the finger back, stops a series after the press under way and drops the presses waiting. If Home Assistant shows an error, look before pressing again: the press can have happened with only the reply lost.
 
 `Done` means the Fingerbot took the order. It can't tell whether the button went down.
 
@@ -89,6 +99,14 @@ Hold down doesn't send an angle. The Fingerbot goes to the one it kept, which is
 ## Security
 
 The Fingerbot has no authentication. Anything in Bluetooth range can connect to it and make it press, a phone with a BLE app is enough. That's how the device is built, with or without the KVM. Keep it in mind before putting it on a door.
+
+Turning on Keep the connection open doesn't hide the Fingerbot. While connected to Home Assistant, the one tested kept advertising as connectable and a phone still listed it. Whether a second device can press it at the same time hasn't been tried.
+
+## Keeping the connection open
+
+It takes up a connection slot of the Bluetooth adapter. The battery reading didn't go down in the first 6 days: 94 when the option was turned on, 99 after 19 presses. It was already climbing before that, so it doesn't say how long a battery lasts.
+
+After a drop or a restart, Home Assistant reconnects at the next advertisement, then waits longer between tries (up to 10 minutes) if the link keeps failing. A press that got no answer is never sent again. If the kept connection turns out to be dead, Hold down, Bring the finger back and the 12-hour battery measure are tried once more on a new one. A press asked while Home Assistant can't hear the Fingerbot waits up to 30 seconds for it, then gives an error.
 
 ## Protocol
 
@@ -111,7 +129,7 @@ The protocol comes from reading the `fingerbot` script on the KVM (`/usr/sbin/fi
 
 ## Tested on
 
-One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press, several presses, two presses asked at once, Bring the finger back and the battery measure were tried on the Fingerbot. The commands of Hold down (`01`, `02`) were too, from a script, not with the switch. Light press, Firm press, the 60 s hold time, the 2 minute limit and stopping a series were only tried against the fake one below.
+One Fingerbot (firmware 1.1.0), Home Assistant 2026.12.2, TP-Link UB500 adapter. Press, several presses, two presses asked at once, Bring the finger back, the battery measure and Keep the connection open were tried on the Fingerbot. The commands of Hold down (`01`, `02`) were too, from a script, not with the switch. Light press, Firm press, the 60 s hold time, the 2 minute limit, stopping a series and the second try on a dead connection were only tried against the fake one below.
 
 The tests run without any Bluetooth hardware, against a fake Fingerbot, with Home Assistant's own `pytest-homeassistant`:
 

@@ -257,7 +257,7 @@ async def test_failed_battery_read_still_a_press(hass: HomeAssistant, ble, clien
 
 
 async def test_cancelled_press_disconnects(hass: HomeAssistant, ble, client) -> None:
-    """A bot left connected stops advertising, so cancelling must disconnect too."""
+    """Cancelling must disconnect too, to free the bot and the connection slot."""
     entry = await setup_bot(hass)
     client.disconnected = False
     client.gate = asyncio.Event()

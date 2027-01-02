@@ -17,7 +17,7 @@
     },
     "abort": {
       "already_configured": "Ce Fingerbot est déjà configuré.",
-      "no_devices_found": "Aucun Fingerbot à portée Bluetooth. Débranchez sa clé USB GL.iNet du KVM : tant que le KVM garde la liaison, le Fingerbot ne s'annonce plus."
+      "no_devices_found": "Aucun Fingerbot à portée Bluetooth. Débranchez sa clé USB GL.iNet du KVM : tant que le KVM garde la liaison, Home Assistant peut ne pas le trouver."
     },
     "error": {
       "empty_name": "Donnez-lui un nom."
@@ -88,13 +88,15 @@
           "angle": "Angle",
           "hold_time": "Durée d'appui",
           "presses": "Nombre d'appuis",
-          "interval": "Pause entre deux appuis"
+          "interval": "Pause entre deux appuis",
+          "keep_connected": "Garder la connexion"
         },
         "data_description": {
           "angle": "De 15 à 120 degrés. « Rester appuyé » reprend l'angle du dernier appui.",
           "hold_time": "De 0,1 à 60 secondes. Temps pendant lequel le doigt reste sur le bouton.",
           "presses": "De 1 à 5, l'un après l'autre.",
-          "interval": "Entre le moment où le doigt est remonté et l'appui suivant."
+          "interval": "Entre le moment où le doigt est remonté et l'appui suivant.",
+          "keep_connected": "Éteint : se connecte à chaque appui, puis se déconnecte. Allumé : reste connecté, et se reconnecte seul après une coupure. La pile peut durer moins longtemps, et une place de connexion de l'adaptateur Bluetooth reste prise."
         }
       }
     }

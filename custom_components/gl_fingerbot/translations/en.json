@@ -17,7 +17,7 @@
     },
     "abort": {
       "already_configured": "This Fingerbot is already set up.",
-      "no_devices_found": "No Fingerbot in Bluetooth range. Unplug its GL.iNet USB receiver from the KVM: while the KVM holds the connection, the Fingerbot stops advertising."
+      "no_devices_found": "No Fingerbot in Bluetooth range. Unplug its GL.iNet USB receiver from the KVM: while the KVM holds the connection, Home Assistant may not find it."
     },
     "error": {
       "empty_name": "Give it a name."
@@ -88,13 +88,15 @@
           "angle": "Angle",
           "hold_time": "Hold time",
           "presses": "Number of presses",
-          "interval": "Pause between presses"
+          "interval": "Pause between presses",
+          "keep_connected": "Keep the connection open"
         },
         "data_description": {
           "angle": "15 to 120 degrees. Hold down uses the angle of the last press.",
           "hold_time": "0.1 to 60 seconds. How long the finger stays on the button.",
           "presses": "1 to 5, one after the other.",
-          "interval": "From the moment the finger is back up to the next press."
+          "interval": "From the moment the finger is back up to the next press.",
+          "keep_connected": "Off: connects for each press, then disconnects. On: stays connected, and reconnects by itself after a drop. The battery may not last as long, and it takes up a connection slot of the Bluetooth adapter."
         }
       }
     }

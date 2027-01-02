@@ -111,6 +111,17 @@ def bluetooth_on(enable_bluetooth: None):
 
 
 @pytest.fixture(autouse=True)
+def close_stale():
+    """No D-Bus here."""
+    with patch(
+        "custom_components.gl_fingerbot.close_stale_connections_by_address",
+        AsyncMock(),
+        create=True,
+    ) as close:
+        yield close
+
+
+@pytest.fixture(autouse=True)
 def no_battery_delay():
     with patch("custom_components.gl_fingerbot.BATTERY_DELAY", 0, create=True):
         yield

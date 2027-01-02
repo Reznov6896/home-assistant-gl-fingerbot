@@ -11,7 +11,12 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ADDRESS, CONF_NAME
 from homeassistant.core import callback
-from homeassistant.helpers.selector import NumberSelector, NumberSelectorConfig, NumberSelectorMode
+from homeassistant.helpers.selector import (
+    BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+)
 
 from . import (
     ANGLE_MAX,
@@ -19,6 +24,7 @@ from . import (
     CONF_ANGLE,
     CONF_HOLD_TIME,
     CONF_INTERVAL,
+    CONF_KEEP_CONNECTED,
     CONF_PRESSES,
     DEFAULT_ANGLE,
     DEFAULT_HOLD_TIME,
@@ -103,7 +109,7 @@ def _number(low: int, high: int, unit: str) -> NumberSelector:
 
 
 class FingerbotOptionsFlow(OptionsFlow):
-    """Angle, hold time, presses, pause: read on every press, no reload needed."""
+    """Angle, times, presses, connection: applied without a reload."""
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
@@ -111,7 +117,10 @@ class FingerbotOptionsFlow(OptionsFlow):
         if user_input is not None:
             # Saved as an angle from now on: the old push_time key is dropped.
             return self.async_create_entry(
-                data={key: int(value) for key, value in user_input.items()}
+                data={
+                    key: value if key == CONF_KEEP_CONNECTED else int(value)
+                    for key, value in user_input.items()
+                }
             )
         options = self.config_entry.options
         return self.async_show_form(
@@ -133,6 +142,10 @@ class FingerbotOptionsFlow(OptionsFlow):
                         CONF_INTERVAL,
                         default=options.get(CONF_INTERVAL, DEFAULT_INTERVAL),
                     ): _number(300, 5000, "ms"),
+                    vol.Required(
+                        CONF_KEEP_CONNECTED,
+                        default=options.get(CONF_KEEP_CONNECTED, False),
+                    ): BooleanSelector(),
                 }
             ),
         )
